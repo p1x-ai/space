@@ -11,7 +11,7 @@ builds:
     flags:
       - -trimpath
     ldflags:
-      - -s -w -X github.com/p1x-vmw/p1x-space/internal/spec.Version={{.Version}}
+      - -s -w -X github.com/p1x-ai/space/internal/spec.Version={{.Version}}
     goos:
       - linux
       - darwin

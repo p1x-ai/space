@@ -2,7 +2,7 @@ BINARY   := p1x
 VERSION  ?= 0.0.0-dev
 BINDIR   := bin
 INSTALL  := $(HOME)/.local/bin
-LDFLAGS  := -s -w -X github.com/p1x-vmw/p1x-space/internal/spec.Version=$(VERSION)
+LDFLAGS  := -s -w -X github.com/p1x-ai/space/internal/spec.Version=$(VERSION)
 
 .PHONY: all build test lint generate install clean
 

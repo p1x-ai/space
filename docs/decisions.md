@@ -8,7 +8,7 @@
 
 | # | Question | Default for this build | Status |
 |---|---|---|---|
-| **Q1** | `<org>` and npm/Homebrew package names | Keep `<org>` as one build variable (`p1x-vmw` for source repo); publish nothing automatically. | **Human confirms** |
+| **Q1** | `<org>` and npm/Homebrew package names | Keep `<org>` as one build variable (`p1x-ai`, source repo `p1x-ai/space`); publish nothing automatically. | **Human confirms** |
 | **Q2** | GitHub App vs personal tokens | Personal tokens and per-repo deploy keys as specified; keep `ports.GitProvider` ready for an App adapter. | Default active |
 | **Q3** | OpenCode session API stability | Abstract behind `ports.OpenCodeClient`; run Day-0 contract test against pinned `opencode v2.4.5`, with Git log fallback (`DMN-032`). | Verify in Phase 0 |
 | **Q4** | Per-project OpenRouter keys (`DMN-052`) | Implement key creation with automatic fallback to single key + local budgets + `p1x doctor` warning. | Default active |

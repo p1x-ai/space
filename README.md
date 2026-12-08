@@ -7,7 +7,7 @@
 `p1x` is a single-binary CLI, server daemon (`p1xd`), and guest runtime that gives a developer a **private, secure space** on their own Linux server, where AI coding agents work on projects inside isolated Firecracker microVMs.
 
 ```bash
-brew install p1x-vmw/tap/p1x                     # or npm, npx, git clone
+brew install p1x-ai/tap/p1x                      # or npm, npx, git clone
 p1x install --remote --ssh debian@203.0.113.10   # server + WireGuard VPN + locked firewall
 p1x remote git                                   # least-privilege Git access (deploy keys)
 p1x create project crm --with=front,api,agent \
