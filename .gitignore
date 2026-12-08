@@ -5,8 +5,8 @@
 *.pem
 
 # Build and editor artifacts
-bin/
-dist/
+/bin/
+/dist/
 .DS_Store
 *.swp
 
