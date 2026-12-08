@@ -530,21 +530,25 @@ components:
       name: project
       in: path
       required: true
+      x-go-name: ProjectParam
       schema: { $ref: '#/components/schemas/ProjectName' }
     role:
       name: role
       in: path
       required: true
+      x-go-name: RoleParam
       schema: { $ref: '#/components/schemas/RoleName' }
     device:
       name: device
       in: path
       required: true
+      x-go-name: DeviceParam
       schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,31}$' }
 
     scope:
       name: scope
       in: query
+      x-go-name: ScopeParam
       description: "'default' (server), '<project>', or '<project>/<role>'"
       schema: { type: string, default: default, examples: [default, crm, crm/api] }
 

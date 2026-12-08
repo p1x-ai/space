@@ -1,0 +1,83 @@
+# Calibrated multi-family build routing (OpenRouter)
+# Verified against live OpenRouter catalog (2026-12-08) & Phase 0 bake-off.
+# Rule: reviewer family MUST NEVER match builder family (LLM-012 / master-prompt §2.2).
+
+[models]
+sonnet   = "openrouter/anthropic/claude-sonnet-5.5"
+opus     = "openrouter/anthropic/claude-opus-5.5"
+haiku    = "openrouter/anthropic/claude-haiku-5.5"
+terra    = "openrouter/openai/gpt-6.1-terra"
+luna     = "openrouter/openai/gpt-6-luna"
+oss_cer  = "openrouter/openai/gpt-oss-120b"
+ds_pro   = "openrouter/~deepseek/deepseek-pro-latest"
+ds_flash = "openrouter/deepseek/deepseek-v4.1-flash-1017"
+qwen4    = "openrouter/qwen/qwen4-35b-a3b"
+kimi_or  = "openrouter/~moonshotai/kimi-pro-latest"
+gem_hy   = "openrouter/~google/gemini-hydrogen-latest"
+
+[ladder]
+order = ["ds_flash", "qwen4", "haiku", "terra", "sonnet", "opus"]
+
+[task_types.R1]
+planner = "sonnet"
+builder = "sonnet"
+reviewers = ["terra", "ds_pro"]
+tester = "luna"
+thinking = true
+budget_usd = 8
+
+[task_types.R2]
+planner = "sonnet"
+builder = "haiku"
+reviewers = ["terra"]
+tester = "luna"
+thinking = true
+budget_usd = 3
+
+[task_types.R3]
+planner = "terra"
+builder = "haiku"
+reviewers = ["ds_pro"]
+tester = "luna"
+thinking = true
+budget_usd = 3
+
+[task_types.R4]
+planner = "luna"
+builder = "ds_flash"
+reviewers = ["haiku"]
+tester = "luna"
+thinking = false
+budget_usd = 3
+
+[task_types.R5]
+planner = "haiku"
+builder = "ds_flash"
+reviewers = ["luna"]
+tester = "ds_flash"
+thinking = false
+budget_usd = 3
+
+[task_types.R6]
+builder = "kimi_or"
+reviewers = ["gem_hy"]
+thinking = true
+budget_usd = 5
+
+[task_types.R7]
+builder = "sonnet"
+escalation = "opus"
+thinking = true
+budget_usd = 5
+
+[task_types.R8]
+builder = "ds_flash"
+reviewers = ["qwen4"]
+thinking = false
+budget_usd = 2
+
+[task_types.R9]
+builder = "ds_flash"
+reviewers = []
+thinking = false
+budget_usd = 1

@@ -13,12 +13,12 @@ build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINDIR)/$(BINARY) ./cmd/p1x
 
 test:
-	CGO_ENABLED=0 go test -race ./...
+	@if command -v gcc >/dev/null 2>&1; then CGO_ENABLED=1 go test -race ./...; else CGO_ENABLED=0 go test ./...; fi
 
 lint:
 	go vet ./...
 	@command -v staticcheck >/dev/null 2>&1 && staticcheck ./... || echo "warn: staticcheck not installed"
-	@command -v shellcheck >/dev/null 2>&1 && find p1x-specs/scripts assets -type f \( -name '*.sh' -o -name 'p1x-*' \) -exec shellcheck {} + || echo "warn: shellcheck not installed"
+	@if command -v shellcheck >/dev/null 2>&1; then find assets/scripts -type f \( -name '*.sh' -o -name 'p1x-*' \) -exec shellcheck {} +; else echo "warn: shellcheck not installed"; fi
 	@command -v gitleaks >/dev/null 2>&1 && gitleaks detect --no-git --redact || echo "warn: gitleaks not installed"
 
 generate:
