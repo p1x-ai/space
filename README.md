@@ -1,16 +1,20 @@
+<p align="center">
+  <img src="docs/assets/project-illustration.png" alt="p1x — Project Illustration" width="100%" />
+</p>
+
 # p1x
 
 `p1x` is a single-binary CLI, server daemon (`p1xd`), and guest runtime that gives a developer a **private, secure space** on their own Linux server, where AI coding agents work on projects inside isolated Firecracker microVMs.
 
 ```bash
-brew install <org>/tap/p1x                       # or npm, npx, git clone
+brew install p1x-vmw/tap/p1x                     # or npm, npx, git clone
 p1x install --remote --ssh debian@203.0.113.10   # server + WireGuard VPN + locked firewall
 p1x remote git                                   # least-privilege Git access (deploy keys)
 p1x create project crm --with=front,api,agent \
   --template front=node-typescript \
   --template api=go \
   --template agent=python                        # one jailed microVM per role + LSP template
-p1x connect                                      # terminal (mosh/tmux/OpenCode), MCP, or host
+p1x teleport                                     # pick <project-name>/<role> (terminal, MCP, host)
 ```
 
 > **Repository status:** Skeleton & specification phase. No production implementation has been written yet. See [`specs/costing-and-delivery/`](specs/costing-and-delivery/README.md) and open [`p1x-review.html`](p1x-review.html) to inspect the 4-wave build plan, tasks, and calibrated cost model.
@@ -18,6 +22,10 @@ p1x connect                                      # terminal (mosh/tmux/OpenCode)
 ---
 
 ## Architecture Overview
+
+<p align="center">
+  <img src="docs/assets/p1x-architecture-teleport.png" alt="p1x — Install, API & Teleport Flow" width="100%" />
+</p>
 
 - **One source tree, three runtime roles** (`ARC-001`):
   - **Laptop CLI (`p1x`)** — macOS (Mach-O) / Linux (ELF): interactive commands, local WireGuard setup, pinned TLS client, OS keychain, `p1x mcp` stdio bridge.
