@@ -17,6 +17,10 @@ p1x create project crm --with=front,api,agent \
 p1x teleport                                     # pick <project-name>/<role> (terminal, MCP, host)
 ```
 
+<p align="center">
+  <img src="docs/assets/p1x-cli-demo.gif" alt="p1x CLI terminal demo — install, create project, teleport, and task pipeline" width="100%" />
+</p>
+
 > **Repository status:** Skeleton & specification phase. No production implementation has been written yet. See [`specs/costing-and-delivery/`](specs/costing-and-delivery/README.md) and open [`p1x-review.html`](p1x-review.html) to inspect the 4-wave build plan, tasks, and calibrated cost model.
 
 ---
