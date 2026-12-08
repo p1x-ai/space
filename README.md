@@ -13,7 +13,8 @@
   <a href="#quickstart">Quickstart</a> ·
   <a href="#daily-workflow-p1x-teleport">Teleport</a> ·
   <a href="#security--architecture">Security &amp; Architecture</a> ·
-  <a href="#virtualization--llm-proxy">Virtualization &amp; LLM Proxy</a> ·
+  <a href="#virtualization">Virtualization</a> ·
+  <a href="#llm-proxy--logging">LLM Proxy</a> ·
   <a href="#technical-reference">Technical Reference</a> ·
   <a href="#contributing--development">Contributing</a>
 </p>
@@ -86,14 +87,22 @@ Traffic flows strictly from enrolled devices over a split-tunnel WireGuard VPN (
 
 ---
 
-## Virtualization & LLM Proxy
+## Virtualization
 
 Each microVM runs under the Firecracker **jailer** (unique UID/GID, cgroups, seccomp) with **3-drive storage**: shared read-only base OS (`/dev/vda`), shared read-only language/LSP template (`/dev/vdb`), and a per-VM sparse read-write data disk (`/dev/vdc`) that survives OS and template upgrades.
 
-Inside the guest, all model traffic flows through a local per-assistant proxy (`127.0.0.1:8787/as/<assistant>/api/v1`) to OpenRouter / Cerebras, enforcing task & daily budgets and writing redacted logs + per-assistant JSONL datasets (`p1x logs pull`).
+<p align="center">
+  <img src="docs/assets/p1x-virtualization-proxy.png" alt="p1x — Firecracker KVM Virtualization & 3-Drive Storage" width="100%" />
+</p>
+
+---
+
+## LLM Proxy & Logging
+
+Inside each microVM, every assistant calls its own local proxy path (`127.0.0.1:8787/as/<assistant>/api/v1`) routed remotely to OpenRouter and Cerebras—enforcing task & daily spend caps and writing redacted logs plus per-assistant JSONL datasets (`p1x logs pull`).
 
 <p align="center">
-  <img src="docs/assets/p1x-virtualization-proxy.png" alt="p1x — Inside a Jailed Firecracker MicroVM & LLM Proxy" width="100%" />
+  <img src="docs/assets/p1x-llm-proxy.png" alt="p1x — Per-Assistant LLM Proxy, OpenRouter/Cerebras Routing & Logging" width="100%" />
 </p>
 
 ---
