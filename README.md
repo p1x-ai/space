@@ -27,6 +27,20 @@ p1x teleport                                     # pick <project-name>/<role> (t
 
 ## Architecture Overview
 
+### End-to-End Network & Proxy Topology
+
+<p align="center">
+  <img src="docs/assets/p1x-network-topology.png" alt="p1x — End-to-End Network & Proxy Architecture (User Device, Internet/WireGuard, Remote Host, Bridges, OpenRouter & Git)" width="100%" />
+</p>
+
+### Inside a Jailed Firecracker MicroVM & LLM Proxy
+
+<p align="center">
+  <img src="docs/assets/p1x-virtualization-proxy.png" alt="p1x — Firecracker KVM Virtualization Cutaway, 3-Drive Storage & LLM Proxy Logging" width="100%" />
+</p>
+
+### Install, API & `p1x teleport` Workflow
+
 <p align="center">
   <img src="docs/assets/p1x-architecture-teleport.png" alt="p1x — Install, API & Teleport Flow" width="100%" />
 </p>
