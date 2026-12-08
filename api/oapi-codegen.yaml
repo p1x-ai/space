@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+package: gen
+output: api/gen/p1xd.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  client: true

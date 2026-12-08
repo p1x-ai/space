@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  static-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install static gates
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+
+      - name: Build
+        run: make build
+
+      - name: Lint
+        run: make lint
+
+      - name: Unit tests
+        run: make test
+
+      - name: Reference mock install test
+        run: bash p1x-specs/scripts/tests/mock-install-test.sh

@@ -1,0 +1,978 @@
+openapi: 3.1.0
+info:
+  title: p1xd API
+  version: 0.1.0
+  description: |
+    API of the p1x server daemon. Reachable only through the WireGuard VPN at https://10.8.0.1:7070.
+    TLS uses a self-signed certificate pinned by the CLI at install. Every request needs a bearer token
+    (one per enrolled device). Long actions return 202 with an Operation; follow it with /v1/events.
+servers:
+  - url: https://10.8.0.1:7070
+security:
+  - bearer: []
+tags:
+  - name: system
+  - name: devices
+  - name: secrets
+  - name: git
+  - name: projects
+  - name: vms
+  - name: operations
+  - name: models
+  - name: tasks
+
+paths:
+  /v1/health:
+    get:
+      tags: [system]
+      summary: Version, uptime, resources, firewall state
+      operationId: getHealth
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/targets:
+    get:
+      tags: [vms]
+      summary: Everything p1x connect can open (microVMs and the host), from the activity cache
+      operationId: listTargets
+      parameters:
+        - name: refresh
+          in: query
+          description: Re-read activity now instead of using the cache (slower)
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Target' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/devices:
+    get:
+      tags: [devices]
+      summary: Enrolled devices (WireGuard peers)
+      operationId: listDevices
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Device' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [devices]
+      summary: Enrol a device. Returns its API token once.
+      operationId: addDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceEnrolled' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/devices/{device}:
+    parameters:
+      - $ref: '#/components/parameters/device'
+    delete:
+      tags: [devices]
+      summary: Revoke a device at once (WireGuard peer and API token)
+      operationId: removeDevice
+      responses:
+        '204': { description: Revoked }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/secrets/openrouter:
+    put:
+      tags: [secrets]
+      summary: Set the OpenRouter API key (validated with one call before saving)
+      operationId: setOpenRouterKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: { type: string, writeOnly: true }
+      responses:
+        '204': { description: Saved }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/git:
+    get:
+      tags: [git]
+      summary: Current Git settings (never returns secrets)
+      operationId: getGit
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GitSettings' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      tags: [git]
+      summary: Set Git provider, credential, access mode and options
+      operationId: setGit
+      parameters:
+        - name: apply_to_all
+          in: query
+          schema: { type: boolean, default: false }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GitSettingsUpdate' }
+      responses:
+        '200':
+          description: Saved and validated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GitSettings' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/git/repos:
+    get:
+      tags: [git]
+      summary: Repositories the stored credential can see (for prompts)
+      operationId: listRepos
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Repo' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/projects:
+    get:
+      tags: [projects]
+      summary: List projects
+      operationId: listProjects
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Project' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [projects]
+      summary: Create a project (namespace + one microVM per role)
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectCreate' }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/projects/{project}:
+    parameters:
+      - $ref: '#/components/parameters/project'
+    get:
+      tags: [projects]
+      summary: One project with its microVMs
+      operationId: getProject
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [projects]
+      summary: Delete a project (disks kept 7 days unless purge=true)
+      operationId: deleteProject
+      parameters:
+        - name: confirm
+          in: query
+          required: true
+          description: Must equal the project name
+          schema: { type: string }
+        - name: purge
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/projects/{project}/roles:
+    parameters:
+      - $ref: '#/components/parameters/project'
+    post:
+      tags: [projects]
+      summary: Add a role (one microVM) to a project
+      operationId: addRole
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleSpec' }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/vms/{project}/{role}:
+    parameters:
+      - $ref: '#/components/parameters/project'
+      - $ref: '#/components/parameters/role'
+    get:
+      tags: [vms]
+      summary: One microVM
+      operationId: getVm
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vm' }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/vms/{project}/{role}/start:
+    parameters:
+      - $ref: '#/components/parameters/project'
+      - $ref: '#/components/parameters/role'
+    post:
+      tags: [vms]
+      summary: Start a microVM; the operation ends when it is ready
+      operationId: startVm
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/vms/{project}/{role}/stop:
+    parameters:
+      - $ref: '#/components/parameters/project'
+      - $ref: '#/components/parameters/role'
+    post:
+      tags: [vms]
+      summary: Stop a microVM cleanly (disk kept)
+      operationId: stopVm
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/vms/{project}/{role}/diff:
+    parameters:
+      - $ref: '#/components/parameters/project'
+      - $ref: '#/components/parameters/role'
+    get:
+      tags: [vms]
+      summary: git diff --stat of the current branch against the default branch
+      operationId: getVmDiff
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [branch, base, stat]
+                properties:
+                  branch: { type: string }
+                  base: { type: string }
+                  stat: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/vms/{project}/{role}/llm-calls:
+    parameters:
+      - $ref: '#/components/parameters/project'
+      - $ref: '#/components/parameters/role'
+    get:
+      tags: [vms]
+      summary: Latest LLM calls seen by the microVM's proxy (metadata only)
+      operationId: listLlmCalls
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 20 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LlmCall' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/models:
+    get:
+      tags: [models]
+      summary: Effective model configuration (tiers, assistants, routing, budgets) for a scope
+      operationId: getModels
+      parameters:
+        - $ref: '#/components/parameters/scope'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModelsConfig' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [models]
+      summary: Change model settings at one scope (server default, project, or role); applies at the next task
+      operationId: updateModels
+      parameters:
+        - $ref: '#/components/parameters/scope'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModelsUpdate' }
+      responses:
+        '200':
+          description: Saved; returns the new effective configuration
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModelsConfig' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/models/test:
+    post:
+      tags: [models]
+      summary: One test call per assistant of a microVM (latency, provider, cost)
+      operationId: testModels
+      parameters:
+        - $ref: '#/components/parameters/scope'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ModelTestResult' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/models/stats:
+    get:
+      tags: [models]
+      summary: Usage by assistant (calls, tokens, cost, latency, providers)
+      operationId: getModelStats
+      parameters:
+        - $ref: '#/components/parameters/scope'
+        - name: since
+          in: query
+          schema: { type: string, examples: [7d] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AssistantStats' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/vms/{project}/{role}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/project'
+      - $ref: '#/components/parameters/role'
+    get:
+      tags: [tasks]
+      summary: Recent tasks of a microVM
+      operationId: listTasks
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [tasks]
+      summary: Run a task through the assistants pipeline (starts the microVM if stopped)
+      operationId: runTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskCreate' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/vms/{project}/{role}/tasks/{task}:
+    parameters:
+      - $ref: '#/components/parameters/project'
+      - $ref: '#/components/parameters/role'
+      - name: task
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [tasks]
+      summary: One task with its steps, verdicts and cost
+      operationId: getTask
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [tasks]
+      summary: Abort a running task (commits so far are kept)
+      operationId: abortTask
+      responses:
+        '202':
+          description: Aborting
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/operations/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [operations]
+      summary: State of an operation
+      operationId: getOperation
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operation' }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /v1/events:
+    get:
+      tags: [operations]
+      summary: Server-sent events for one operation (or all, without op)
+      operationId: streamEvents
+      parameters:
+        - name: op
+          in: query
+          schema: { type: string }
+        - name: since
+          in: query
+          description: Resume after this sequence number
+          schema: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: 'text/event-stream; each event data is an Event as JSON'
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+
+  parameters:
+    project:
+      name: project
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ProjectName' }
+    role:
+      name: role
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/RoleName' }
+    device:
+      name: device
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,31}$' }
+
+    scope:
+      name: scope
+      in: query
+      description: "'default' (server), '<project>', or '<project>/<role>'"
+      schema: { type: string, default: default, examples: [default, crm, crm/api] }
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Accepted:
+      description: Accepted; follow the operation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Operation' }
+
+  schemas:
+    ProjectName:
+      type: string
+      pattern: '^[a-z][a-z0-9-]{1,19}$'
+      examples: [crm]
+    RoleName:
+      type: string
+      pattern: '^[a-z][a-z0-9]{1,11}$'
+      examples: [api]
+    Size:
+      type: string
+      enum: [small, medium, large]
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, kind, message]
+          properties:
+            code:
+              type: integer
+              description: CLI exit code to use (see 03-cli-conventions)
+              enum: [1, 2, 3, 4, 5, 6]
+            kind:
+              type: string
+              examples: [project_exists, credential_scope, kvm_missing]
+            message: { type: string }
+            hint: { type: string }
+
+    Health:
+      type: object
+      required: [version, api_version, uptime_s, firewall_profile]
+      properties:
+        version: { type: string, examples: ['0.1.0'] }
+        api_version: { type: integer, examples: [1] }
+        uptime_s: { type: integer }
+        firewall_profile: { type: string, enum: [bootstrap, locked, none] }
+        firewall_pending: { type: boolean }
+        ram_total_mib: { type: integer }
+        ram_committed_mib: { type: integer }
+        disk_free_gib: { type: integer }
+        vms_running: { type: integer }
+        vms_total: { type: integer }
+
+    Device:
+      type: object
+      required: [name, vpn_ip, public_key]
+      properties:
+        name: { type: string }
+        vpn_ip: { type: string, examples: ['10.8.0.2'] }
+        public_key: { type: string }
+        last_handshake: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+    DeviceCreate:
+      type: object
+      required: [name, public_key]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,31}$' }
+        public_key: { type: string, description: WireGuard public key generated on the device }
+        vpn_ip: { type: string, description: Optional; next free address if omitted }
+    DeviceEnrolled:
+      allOf:
+        - $ref: '#/components/schemas/Device'
+        - type: object
+          required: [api_token, server_public_key, endpoint]
+          properties:
+            api_token: { type: string, description: Shown once }
+            server_public_key: { type: string }
+            endpoint: { type: string, examples: ['203.0.113.10:51820'] }
+
+    GitSettings:
+      type: object
+      required: [provider, auth, identity, branch_prefix, protected, push]
+      properties:
+        provider: { type: string, enum: [github, gitlab, bitbucket, ssh] }
+        host: { type: string, examples: [github.com] }
+        account: { type: string }
+        auth: { type: string, enum: [deploy-keys, token, ssh-key] }
+        identity: { type: string, examples: ['p1x-agent <agent@p1x.internal>'] }
+        branch_prefix: { type: string, default: agent/ }
+        protected:
+          type: array
+          items: { type: string }
+          default: [main, master]
+        push: { type: string, enum: [pr, branches, never], default: pr }
+        can_manage_deploy_keys: { type: boolean }
+    GitSettingsUpdate:
+      type: object
+      required: [provider, auth]
+      properties:
+        provider: { type: string, enum: [github, gitlab, bitbucket, ssh] }
+        host: { type: string }
+        auth: { type: string, enum: [deploy-keys, token, ssh-key] }
+        token: { type: string, writeOnly: true }
+        ssh_private_key: { type: string, writeOnly: true }
+        identity: { type: string }
+        branch_prefix: { type: string }
+        protected:
+          type: array
+          items: { type: string }
+        push: { type: string, enum: [pr, branches, never] }
+
+    Repo:
+      type: object
+      required: [full_name, ssh_url, private]
+      properties:
+        full_name: { type: string, examples: [acme/crm-api] }
+        ssh_url: { type: string }
+        private: { type: boolean }
+        default_branch: { type: string }
+
+    RoleSpec:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: '#/components/schemas/RoleName' }
+        repo: { type: string, description: 'owner/repo; omit for an empty repository' }
+        new_repo: { type: boolean, default: false }
+        path: { type: string, description: Working directory inside a monorepo }
+        size: { $ref: '#/components/schemas/Size' }
+
+    ProjectCreate:
+      type: object
+      required: [name, roles]
+      properties:
+        name: { $ref: '#/components/schemas/ProjectName' }
+        roles:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: { $ref: '#/components/schemas/RoleSpec' }
+        monorepo: { type: string }
+        preset: { $ref: '#/components/schemas/Preset' }
+        assistants:
+          type: object
+          description: Per-assistant model, as a tier or an OpenRouter slug, e.g. {"reviewer":"mid"}
+          additionalProperties: { type: string }
+        keep_on_error: { type: boolean, default: false }
+
+    Project:
+      type: object
+      required: [name, namespace, subnet, state, vms]
+      properties:
+        name: { $ref: '#/components/schemas/ProjectName' }
+        namespace: { type: string, examples: [project-crm] }
+        subnet: { type: string, examples: [10.9.1.0/24] }
+        state: { type: string, enum: [creating, ready, degraded, deleting, error] }
+        preset: { $ref: '#/components/schemas/Preset' }
+        created_at: { type: string, format: date-time }
+        vms:
+          type: array
+          items: { $ref: '#/components/schemas/Vm' }
+
+    Vm:
+      type: object
+      required: [project, role, name, ip, state, size]
+      properties:
+        project: { $ref: '#/components/schemas/ProjectName' }
+        role: { $ref: '#/components/schemas/RoleName' }
+        name: { type: string, examples: [vm-project-crm-api] }
+        short: { type: string, examples: [crm/api] }
+        ip: { type: string, examples: [10.9.1.12] }
+        dns: { type: string, examples: [api.project-crm.internal] }
+        mcp_path: { type: string, examples: [/project-crm/api/mcp] }
+        state: { $ref: '#/components/schemas/VmState' }
+        size: { $ref: '#/components/schemas/Size' }
+        vcpu: { type: integer }
+        mem_mib: { type: integer }
+        repo: { type: [string, 'null'] }
+        ssh_host_key: { type: [string, 'null'] }
+        activity: { $ref: '#/components/schemas/Activity' }
+    VmState:
+      type: string
+      enum: [creating, starting, running, stopping, stopped, error]
+
+    Activity:
+      type: object
+      properties:
+        last_used: { type: [string, 'null'], format: date-time }
+        last_used_source: { type: [string, 'null'], enum: [terminal, model, mcp, null] }
+        last_task_title: { type: [string, 'null'] }
+        last_task_branch: { type: [string, 'null'] }
+        last_task_at: { type: [string, 'null'], format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Target:
+      type: object
+      description: One row of p1x connect
+      required: [kind, id, state]
+      properties:
+        kind: { type: string, enum: [vm, host] }
+        id: { type: string, examples: [crm/api, host] }
+        state: { type: string, enum: [creating, starting, running, stopping, stopped, error, admin] }
+        ip: { type: string }
+        ssh_user: { type: string }
+        connect:
+          type: array
+          description: Connection kinds available for this target
+          items: { type: string, enum: [terminal, mcp, shell] }
+        mcp_path: { type: [string, 'null'] }
+        activity: { $ref: '#/components/schemas/Activity' }
+
+    LlmCall:
+      type: object
+      required: [id, time, model, status]
+      properties:
+        id: { type: string }
+        time: { type: string, format: date-time }
+        model: { type: string }
+        provider: { type: [string, 'null'], examples: [Cerebras] }
+        status: { type: integer }
+        latency_ms: { type: integer }
+        total_tokens: { type: [integer, 'null'] }
+        assistant: { $ref: '#/components/schemas/AssistantName' }
+        task_id: { type: [string, 'null'] }
+        cost_usd: { type: [number, 'null'] }
+
+    Operation:
+      type: object
+      required: [id, kind, target, state]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [create_project, delete_project, add_role, start_vm, stop_vm, upgrade, run_task] }
+        target: { type: string, examples: [crm, crm/api] }
+        state: { type: string, enum: [queued, running, done, failed, rolled_back] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        error: { oneOf: [ { $ref: '#/components/schemas/Error' }, { type: 'null' } ] }
+
+    Event:
+      type: object
+      required: [op, seq, at, level, message]
+      properties:
+        op: { type: string }
+        seq: { type: integer }
+        at: { type: string, format: date-time }
+        level: { type: string, enum: [info, ok, warn, fail] }
+        message: { type: string }
+        target: { type: string }
+
+    AssistantName:
+      type: string
+      description: Built-in assistants, or a custom one defined for the project
+      examples: [planner, builder, reviewer, tester, explorer, debugger, documenter, small]
+      pattern: '^[a-z][a-z0-9-]{1,23}$'
+    Tier:
+      type: string
+      enum: [frontier, fast, mid, small]
+    Preset:
+      type: string
+      enum: [balanced, fast, quality, cheap]
+    Routing:
+      type: object
+      properties:
+        provider_order:
+          type: array
+          items: { type: string }
+          examples: [[Cerebras]]
+        allow_fallbacks: { type: boolean }
+        fallback_models:
+          type: array
+          items: { type: string }
+    Assistant:
+      type: object
+      required: [name, tier, model, enabled]
+      properties:
+        name: { $ref: '#/components/schemas/AssistantName' }
+        enabled: { type: boolean }
+        opencode_agent: { type: string, examples: [plan, build, reviewer] }
+        mode: { type: string, enum: [primary, subagent, small_model] }
+        tier: { $ref: '#/components/schemas/Tier' }
+        model: { type: string, description: Resolved OpenRouter slug }
+        temperature: { type: number, minimum: 0, maximum: 2 }
+        max_output_tokens: { type: integer }
+        max_steps: { type: integer }
+        timeout_s: { type: integer }
+        edits: { type: string, enum: [none, all, tests, docs] }
+        commands: { type: string, enum: [none, read-only, all] }
+        routing: { $ref: '#/components/schemas/Routing' }
+        source: { type: string, enum: [default, project, role], description: Where the effective value comes from }
+    ModelsConfig:
+      type: object
+      required: [scope, tiers, assistants, budgets]
+      properties:
+        scope: { type: string, examples: [crm/api] }
+        preset: { $ref: '#/components/schemas/Preset' }
+        tiers:
+          type: object
+          additionalProperties: { type: string }
+          examples: [{ frontier: '<frontier-slug>', fast: '<cerebras-served-slug>', mid: '<mid-slug>', small: '<small-slug>' }]
+        assistants:
+          type: array
+          items: { $ref: '#/components/schemas/Assistant' }
+        budgets:
+          type: object
+          properties:
+            task_usd: { type: number }
+            vm_day_usd: { type: number }
+        pipeline:
+          type: object
+          properties:
+            default: { type: string, enum: [full, quick, plan, build, review] }
+            builder_retries: { type: integer }
+        warnings:
+          type: array
+          items: { type: string }
+          examples: [[reviewer and builder use the same model family]]
+    ModelsUpdate:
+      type: object
+      properties:
+        preset: { $ref: '#/components/schemas/Preset' }
+        tiers:
+          type: object
+          additionalProperties: { type: string }
+        assistants:
+          type: object
+          description: 'Partial settings by assistant name, e.g. {"reviewer":{"tier":"mid"}}; {"documenter":{"enabled":false}}'
+          additionalProperties:
+            type: object
+            properties:
+              enabled: { type: boolean }
+              tier: { $ref: '#/components/schemas/Tier' }
+              model: { type: string }
+              temperature: { type: number }
+              max_output_tokens: { type: integer }
+              routing: { $ref: '#/components/schemas/Routing' }
+        budgets:
+          type: object
+          properties:
+            task_usd: { type: number }
+            vm_day_usd: { type: number }
+    ModelTestResult:
+      type: object
+      required: [assistant, model, ok]
+      properties:
+        assistant: { $ref: '#/components/schemas/AssistantName' }
+        model: { type: string }
+        ok: { type: boolean }
+        provider: { type: [string, 'null'] }
+        latency_ms: { type: integer }
+        cost_usd: { type: [number, 'null'] }
+        error: { type: [string, 'null'] }
+    AssistantStats:
+      type: object
+      required: [assistant, calls]
+      properties:
+        assistant: { $ref: '#/components/schemas/AssistantName' }
+        model: { type: string }
+        calls: { type: integer }
+        tokens: { type: integer }
+        cost_usd: { type: number }
+        p50_latency_ms: { type: integer }
+        providers:
+          type: object
+          additionalProperties: { type: number }
+          description: Share of calls per provider, 0..1
+    TaskCreate:
+      type: object
+      required: [prompt]
+      properties:
+        prompt: { type: string }
+        pipeline: { type: string, enum: [full, quick, plan, build, review], default: full }
+        branch: { type: string, description: 'Default agent/<date>-<slug>' }
+        plan_id: { type: string, description: Required for pipeline=build }
+        budget_usd: { type: number }
+    Task:
+      type: object
+      required: [id, state, pipeline]
+      properties:
+        id: { type: string }
+        title: { type: string, description: Written by the small model }
+        pipeline: { type: string, enum: [full, quick, plan, build, review] }
+        state: { type: string, enum: [queued, running, needs_human, done, failed, aborted] }
+        branch: { type: string }
+        plan_path: { type: [string, 'null'], examples: [.p1x/plans/t_8c2.md] }
+        current_step: { type: [integer, 'null'] }
+        current_assistant: { oneOf: [ { $ref: '#/components/schemas/AssistantName' }, { type: 'null' } ] }
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              n: { type: integer }
+              title: { type: string }
+              state: { type: string, enum: [pending, building, reviewing, approved, needs_human] }
+              retries: { type: integer }
+              commit: { type: [string, 'null'] }
+              verdict: { $ref: '#/components/schemas/ReviewVerdict' }
+        cost_usd: { type: number }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        needs_human_reason: { type: [string, 'null'] }
+    ReviewVerdict:
+      type: object
+      required: [verdict, summary]
+      properties:
+        verdict: { type: string, enum: [approve, changes_requested] }
+        summary: { type: string }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [severity, problem]
+            properties:
+              severity: { type: string, enum: [blocker, major, minor] }
+              file: { type: string }
+              line: { type: integer }
+              problem: { type: string }
+              fix: { type: string }
+        checks:
+          type: object
+          properties:
+            command: { type: string }
+            passed: { type: boolean }

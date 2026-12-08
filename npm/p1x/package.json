@@ -1,0 +1,14 @@
+{
+  "name": "p1x",
+  "version": "0.0.0-dev",
+  "description": "Private, secure microVM workspaces for AI coding agents",
+  "bin": {
+    "p1x": "./bin/p1x.js"
+  },
+  "optionalDependencies": {
+    "@p1x/cli-darwin-arm64": "0.0.0-dev",
+    "@p1x/cli-darwin-x64": "0.0.0-dev",
+    "@p1x/cli-linux-x64": "0.0.0-dev",
+    "@p1x/cli-linux-arm64": "0.0.0-dev"
+  }
+}

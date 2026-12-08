@@ -1,0 +1,31 @@
+version: 2
+
+project_name: p1x
+
+builds:
+  - id: p1x
+    main: ./cmd/p1x
+    binary: p1x
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/p1x-vmw/p1x-space/internal/spec.Version={{.Version}}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: p1x
+    format: tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+# Signing (cosign keyless), Homebrew tap, and npm optionalDependencies publishing
+# will be wired in ws/11-dist-upgrade (M4) once <org> (Q1) is finalized.
