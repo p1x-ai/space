@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# p1x-firewall - firewall of the p1x secure space (iptables + ip6tables, applied atomically).
+#
+#   p1x-firewall render   <bootstrap|locked>  print the IPv4 and IPv6 rule sets (no change)
+#   p1x-firewall apply    <bootstrap|locked>  apply atomically and arm an automatic rollback
+#   p1x-firewall confirm                      keep the applied rules: cancel rollback, persist
+#   p1x-firewall rollback                     restore the rules saved before the last apply
+#   p1x-firewall status                       profile, pending rollback, rule counters
+#   p1x-firewall open-ssh                     break-glass (provider console): allow public SSH now
+#
+# Profiles
+#   bootstrap  public: UDP WireGuard + TCP SSH (rate-limited). Used while the VPN is being set up.
+#   locked     public: UDP WireGuard only. SSH, mosh, p1xd, MCP and DNS answer on the VPN only.
+#
+# Safety: "apply" saves the current rules, then schedules "rollback" in ROLLBACK_SECONDS
+# (default 180). Unless "confirm" runs in time (from a NEW connection that proves access
+# still works), the previous rules come back by themselves. You cannot lock yourself out.
+set -euo pipefail
+
+CONF=${P1X_CONF:-/etc/p1x/network.env}
+STATE=${P1X_STATE_DIR:-/var/lib/p1x/firewall}
+ROLLBACK_SECONDS=${P1X_FW_ROLLBACK_SECONDS:-180}
+SELF=$(readlink -f "$0")
+
+# ---- settings (defaults; /etc/p1x/network.env overrides) -------------------------------
+PUB_IF=""                      # public interface, detected at install
+WG_IF=p1x0                     # WireGuard interface
+WG_PORT=51820                  # WireGuard UDP port (the only public port once locked)
+VPN_NET=10.8.0.0/24            # VPN: server .1, devices .2-.254
+VM_BRIDGE=br-p1x               # bridge of the microVMs
+VM_NET=10.9.0.0/16             # microVMs: namespace n = 10.9.n.0/24
+VM_EGRESS_TCP="22,80,443"      # TCP ports microVMs may open to the internet ("" = all)
+SSH_PORT=22
+P1XD_PORT=7070
+MCP_PORT=8080
+MOSH_PORTS=60000:61000
+ALLOW_PUBLIC_PING=1
+# shellcheck source=/dev/null
+[ -f "$CONF" ] && . "$CONF"
+
+die() { echo "p1x-firewall: $*" >&2; exit 1; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "run as root"; }
+
+detect_pub_if() {
+  [ -n "$PUB_IF" ] && return 0
+  PUB_IF=$(ip -o -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
+  [ -n "$PUB_IF" ] || die "can't find the public interface; set PUB_IF in $CONF"
+}
+
+check_profile() { case "${1:-}" in bootstrap|locked) ;; *) die "profile must be bootstrap or locked" ;; esac; }
+
+# ---- rule sets --------------------------------------------------------------------------
+render_v4() {
+  local profile=$1
+  cat <<EOF
+# p1x firewall, profile=$profile, IPv4
+*filter
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+:P1X-IN-PUBLIC - [0:0]
+:P1X-IN-VPN - [0:0]
+:P1X-IN-VM - [0:0]
+:P1X-FWD - [0:0]
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+-A INPUT -m conntrack --ctstate INVALID -j DROP
+-A INPUT -i $WG_IF -s $VPN_NET -j P1X-IN-VPN
+-A INPUT -i $VM_BRIDGE -s $VM_NET -j P1X-IN-VM
+-A INPUT -i $PUB_IF -j P1X-IN-PUBLIC
+-A P1X-IN-PUBLIC -p udp --dport $WG_PORT -j ACCEPT
+EOF
+  if [ "$ALLOW_PUBLIC_PING" = 1 ]; then
+    echo "-A P1X-IN-PUBLIC -p icmp --icmp-type echo-request -m limit --limit 5/second --limit-burst 10 -j ACCEPT"
+  fi
+  if [ "$profile" = bootstrap ]; then
+    cat <<EOF
+-A P1X-IN-PUBLIC -p tcp --dport $SSH_PORT -m conntrack --ctstate NEW -m recent --name p1x-ssh --set
+-A P1X-IN-PUBLIC -p tcp --dport $SSH_PORT -m conntrack --ctstate NEW -m recent --name p1x-ssh --update --seconds 60 --hitcount 10 -j DROP
+-A P1X-IN-PUBLIC -p tcp --dport $SSH_PORT -j ACCEPT
+EOF
+  fi
+  cat <<EOF
+-A P1X-IN-VPN -p tcp --dport $SSH_PORT -j ACCEPT
+-A P1X-IN-VPN -p udp --dport $MOSH_PORTS -j ACCEPT
+-A P1X-IN-VPN -p tcp --dport $P1XD_PORT -j ACCEPT
+-A P1X-IN-VPN -p tcp --dport $MCP_PORT -j ACCEPT
+-A P1X-IN-VPN -p udp --dport 53 -j ACCEPT
+-A P1X-IN-VPN -p tcp --dport 53 -j ACCEPT
+-A P1X-IN-VPN -p icmp --icmp-type echo-request -j ACCEPT
+-A P1X-IN-VM -p udp --dport 53 -j ACCEPT
+-A P1X-IN-VM -p tcp --dport 53 -j ACCEPT
+-A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+-A FORWARD -m conntrack --ctstate INVALID -j DROP
+-A FORWARD -j P1X-FWD
+-A P1X-FWD -i $WG_IF -s $VPN_NET -o $VM_BRIDGE -d $VM_NET -p tcp -m multiport --dports $SSH_PORT,4096 -j ACCEPT
+-A P1X-FWD -i $WG_IF -s $VPN_NET -o $VM_BRIDGE -d $VM_NET -p udp --dport $MOSH_PORTS -j ACCEPT
+-A P1X-FWD -i $WG_IF -s $VPN_NET -o $VM_BRIDGE -d $VM_NET -p icmp --icmp-type echo-request -j ACCEPT
+EOF
+  if [ -n "$VM_EGRESS_TCP" ]; then
+    echo "-A P1X-FWD -i $VM_BRIDGE -s $VM_NET -o $PUB_IF -p tcp -m multiport --dports $VM_EGRESS_TCP -j ACCEPT"
+  else
+    echo "-A P1X-FWD -i $VM_BRIDGE -s $VM_NET -o $PUB_IF -p tcp -j ACCEPT"
+  fi
+  cat <<EOF
+-A P1X-FWD -i $VM_BRIDGE -s $VM_NET -o $PUB_IF -p icmp --icmp-type echo-request -j ACCEPT
+COMMIT
+*nat
+:PREROUTING ACCEPT [0:0]
+:INPUT ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+:POSTROUTING ACCEPT [0:0]
+-A POSTROUTING -s $VM_NET -o $PUB_IF -j MASQUERADE
+COMMIT
+EOF
+}
+# Not listed = dropped. In particular: VPN -> internet (the VPN is not an exit node),
+# microVM -> VPN devices, microVM -> other namespace, microVM -> host (except DNS).
+
+render_v6() {
+  local profile=$1
+  cat <<EOF
+# p1x firewall, profile=$profile, IPv6 (the private networks are IPv4; IPv6 is closed except WireGuard)
+*filter
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [0:0]
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+-A INPUT -m conntrack --ctstate INVALID -j DROP
+-A INPUT -p ipv6-icmp -j ACCEPT
+-A INPUT -i $PUB_IF -p udp --dport $WG_PORT -j ACCEPT
+EOF
+  if [ "$profile" = bootstrap ]; then
+    cat <<EOF
+-A INPUT -i $PUB_IF -p tcp --dport $SSH_PORT -m conntrack --ctstate NEW -m recent --name p1x-ssh6 --set
+-A INPUT -i $PUB_IF -p tcp --dport $SSH_PORT -m conntrack --ctstate NEW -m recent --name p1x-ssh6 --update --seconds 60 --hitcount 10 -j DROP
+-A INPUT -i $PUB_IF -p tcp --dport $SSH_PORT -j ACCEPT
+EOF
+  fi
+  echo "COMMIT"
+}
+
+# ---- rollback timer ---------------------------------------------------------------------
+arm_rollback() {
+  cancel_rollback
+  if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+    systemd-run --quiet --unit=p1x-fw-rollback --on-active="${ROLLBACK_SECONDS}s" \
+      --timer-property=AccuracySec=1s "$SELF" rollback
+  else
+    ( sleep "$ROLLBACK_SECONDS"; P1X_CONF=$CONF P1X_STATE_DIR=$STATE "$SELF" rollback ) >/dev/null 2>&1 &
+    echo $! > "$STATE/rollback.pid"
+  fi
+}
+
+cancel_rollback() {
+  if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+    systemctl stop p1x-fw-rollback.timer p1x-fw-rollback.service >/dev/null 2>&1 || true
+    systemctl reset-failed p1x-fw-rollback.timer p1x-fw-rollback.service >/dev/null 2>&1 || true
+  fi
+  if [ -f "$STATE/rollback.pid" ]; then
+    kill "$(cat "$STATE/rollback.pid")" 2>/dev/null || true
+    rm -f "$STATE/rollback.pid"
+  fi
+}
+
+# ---- commands ---------------------------------------------------------------------------
+cmd_render() {
+  check_profile "${1:-}"; detect_pub_if
+  render_v4 "$1"; echo; render_v6 "$1"
+}
+
+cmd_apply() {
+  check_profile "${1:-}"; need_root; detect_pub_if
+  mkdir -p "$STATE"; chmod 700 "$STATE"
+  render_v4 "$1" > "$STATE/pending.v4"
+  render_v6 "$1" > "$STATE/pending.v6"
+  iptables-restore --test < "$STATE/pending.v4"  || die "IPv4 rules rejected; nothing changed"
+  ip6tables-restore --test < "$STATE/pending.v6" || die "IPv6 rules rejected; nothing changed"
+  # Save the last *confirmed* state only: two applies in a row must still roll back to it.
+  if [ ! -f "$STATE/pending.profile" ]; then
+    iptables-save  > "$STATE/backup.v4"
+    ip6tables-save > "$STATE/backup.v6"
+  fi
+  arm_rollback                                   # armed BEFORE the change
+  iptables-restore  < "$STATE/pending.v4"
+  ip6tables-restore < "$STATE/pending.v6"
+  echo "$1" > "$STATE/pending.profile"
+  echo "applied profile '$1'. Run 'p1x-firewall confirm' within ${ROLLBACK_SECONDS}s from a NEW connection, or it rolls back."
+}
+
+cmd_confirm() {
+  need_root
+  [ -f "$STATE/pending.profile" ] || { echo "nothing to confirm"; return 0; }
+  cancel_rollback
+  mv "$STATE/pending.profile" "$STATE/current.profile"
+  rm -f "$STATE/backup.v4" "$STATE/backup.v6"
+  if [ -d /etc/iptables ]; then                  # read at boot by netfilter-persistent
+    iptables-save  > /etc/iptables/rules.v4
+    ip6tables-save > /etc/iptables/rules.v6
+  fi
+  echo "confirmed profile '$(cat "$STATE/current.profile")' (saved for next boot)"
+}
+
+cmd_rollback() {
+  need_root
+  [ -f "$STATE/pending.profile" ] || { echo "nothing to roll back"; return 0; }
+  [ -f "$STATE/backup.v4" ] && iptables-restore  < "$STATE/backup.v4"
+  [ -f "$STATE/backup.v6" ] && ip6tables-restore < "$STATE/backup.v6"
+  rm -f "$STATE/pending.profile" "$STATE/backup.v4" "$STATE/backup.v6" "$STATE/rollback.pid"
+  logger -t p1x-firewall "rolled back: change was not confirmed" 2>/dev/null || true
+  echo "rolled back to the previous rules"
+}
+
+cmd_status() {
+  echo "profile:  $(cat "$STATE/current.profile" 2>/dev/null || echo none)"
+  if [ -f "$STATE/pending.profile" ]; then
+    echo "pending:  $(cat "$STATE/pending.profile") (rolls back unless confirmed)"
+  fi
+  echo "public:   ${PUB_IF:-?}  wireguard: $WG_IF udp/$WG_PORT  vpn: $VPN_NET  vms: $VM_NET"
+  if [ "$(id -u)" -eq 0 ]; then
+    iptables -L INPUT -n -v --line-numbers 2>/dev/null | head -n 20
+  fi
+}
+
+cmd_open_ssh() {
+  need_root
+  iptables  -I INPUT 1 -p tcp --dport "$SSH_PORT" -j ACCEPT
+  ip6tables -I INPUT 1 -p tcp --dport "$SSH_PORT" -j ACCEPT
+  echo "public SSH open until the next apply or reboot. Fix the VPN, then: p1x-firewall apply locked"
+}
+
+case "${1:-}" in
+  render)   shift; cmd_render "$@" ;;
+  apply)    shift; cmd_apply "$@" ;;
+  confirm)  cmd_confirm ;;
+  rollback) cmd_rollback ;;
+  status)   cmd_status ;;
+  open-ssh) cmd_open_ssh ;;
+  *) sed -n '2,10p' "$SELF"; exit 2 ;;
+esac

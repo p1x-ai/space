@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# p1x-server - prepares the server side of the p1x secure space. Run as root.
+#
+#   p1x-server install --peer-pubkey <key> [--peer-name laptop] [--peer-ip 10.8.0.2]
+#                      [--wg-port 51820] [--vpn-net 10.8.0.0/24] [--no-ssh-hardening] [--force]
+#   p1x-server add-peer    --name <name> --pubkey <key> --ip <10.8.0.x>
+#   p1x-server remove-peer --name <name>
+#   p1x-server lockdown          switch the firewall to "locked" (VPN only); needs confirm
+#   p1x-server status
+#
+# "install" is idempotent: running it again repairs the setup and keeps existing keys and peers.
+# Machine-readable results are printed as P1X_<KEY>=<value> lines on stdout.
+set -euo pipefail
+
+P1X_ETC=${P1X_ETC:-/etc/p1x}
+WG_DIR=${P1X_WG_DIR:-/etc/wireguard}
+WG_IF=p1x0
+LOG_DIR=/var/log/p1x
+SBIN=/usr/local/sbin
+HERE=$(cd "$(dirname "$0")" && pwd)
+PUB_IF=""   # set from network.env
+
+die()  { echo "p1x-server: error: $1" >&2; exit "${2:-1}"; }
+step() { echo "==> $*" >&2; }
+ok()   { echo "  ok   $*" >&2; }
+warn() { echo "  warn $*" >&2; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "run as root (sudo)"; }
+
+valid_key() { [[ "$1" =~ ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$ ]]; }
+ip_to_int() { local a b c d; IFS=. read -r a b c d <<<"$1"; echo $(( (a<<24) + (b<<16) + (c<<8) + d )); }
+in_net() {  # in_net <ip> <net/prefix>
+  local net=${2%/*} bits=${2#*/} mask
+  mask=$(( bits == 0 ? 0 : (0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF ))
+  [ $(( $(ip_to_int "$1") & mask )) -eq $(( $(ip_to_int "$net") & mask )) ]
+}
+server_vpn_ip() { local n=${1%/*}; echo "${n%.*}.$(( ${n##*.} + 1 ))"; }   # 10.8.0.0/24 -> 10.8.0.1
+
+# ---- peers ------------------------------------------------------------------------------
+# Each peer is a block in p1x0.conf preceded by "# p1x-peer: <name>".
+conf() { echo "$WG_DIR/$WG_IF.conf"; }
+
+peer_exists_key()  { grep -q "^PublicKey = $1\$" "$(conf)" 2>/dev/null; }
+peer_exists_name() { grep -q "^# p1x-peer: $1\$" "$(conf)" 2>/dev/null; }
+peer_ip_used()     { grep -q "^AllowedIPs = $1/32\$" "$(conf)" 2>/dev/null; }
+
+wg_live() { command -v wg >/dev/null 2>&1 && wg show "$WG_IF" >/dev/null 2>&1; }
+
+cmd_add_peer() {
+  local name="" key="" ip=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --name) name=$2; shift 2 ;; --pubkey) key=$2; shift 2 ;; --ip) ip=$2; shift 2 ;;
+    *) die "add-peer: unknown option $1" 2 ;; esac; done
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] || die "peer name must be lowercase letters, digits, dashes" 2
+  valid_key "$key" || die "not a WireGuard public key: $key" 2
+  # shellcheck source=/dev/null
+  . "$P1X_ETC/network.env"
+  in_net "$ip" "$VPN_NET" || die "$ip is not in $VPN_NET" 2
+  [ "$ip" != "$(server_vpn_ip "$VPN_NET")" ] || die "$ip is the server's own address" 2
+
+  if peer_exists_key "$key"; then ok "peer key already registered"; return 0; fi
+  peer_exists_name "$name" && die "a peer named $name already exists (remove-peer first)" 6
+  peer_ip_used "$ip" && die "$ip is already used by another peer" 6
+  cat >> "$(conf)" <<EOF
+
+# p1x-peer: $name
+[Peer]
+PublicKey = $key
+AllowedIPs = $ip/32
+EOF
+  if wg_live; then wg set "$WG_IF" peer "$key" allowed-ips "$ip/32"; fi
+  ok "peer $name ($ip) added"
+}
+
+cmd_remove_peer() {
+  [ "${1:-}" = --name ] || die "usage: remove-peer --name <name>" 2
+  local name=$2 key tmp
+  peer_exists_name "$name" || die "no peer named $name" 1
+  key=$(awk -v n="# p1x-peer: $name" '$0==n{f=1;next} f&&/^PublicKey = /{print $3; exit}' "$(conf)")
+  tmp=$(mktemp)
+  awk -v n="# p1x-peer: $name" '
+    $0==n {skip=1; next}
+    skip && /^# p1x-peer: / {skip=0}
+    skip && /^\[Interface\]/ {skip=0}
+    !skip' "$(conf)" | cat -s > "$tmp"
+  install -m 600 "$tmp" "$(conf)"; rm -f "$tmp"
+  if wg_live && [ -n "$key" ]; then wg set "$WG_IF" peer "$key" remove; fi
+  ok "peer $name removed"
+}
+
+# ---- install ----------------------------------------------------------------------------
+check_os() {
+  # shellcheck source=/dev/null
+  . /etc/os-release
+  case "$ID:$VERSION_ID" in
+    debian:12|debian:13|ubuntu:22.04|ubuntu:24.04) ok "$PRETTY_NAME" ;;
+    *) [ "$FORCE" = 1 ] || die "unsupported OS: $PRETTY_NAME (supported: Debian 12/13, Ubuntu 22.04/24.04; --force to try)" 5
+       warn "unsupported OS $PRETTY_NAME, continuing (--force)" ;;
+  esac
+}
+
+check_conflicts() {
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    warn "ufw is active: disabling it (p1x manages the firewall)"; ufw --force disable >/dev/null
+  fi
+  if systemctl is-active --quiet firewalld 2>/dev/null; then
+    warn "firewalld is active: stopping and disabling it"; systemctl disable --now firewalld >/dev/null
+  fi
+  if systemctl is-enabled --quiet nftables 2>/dev/null; then
+    warn "nftables.service is enabled: disabling it (it would flush p1x rules at boot)"
+    systemctl disable nftables >/dev/null
+  fi
+  if command -v docker >/dev/null 2>&1 || [ -d /etc/docker ]; then
+    [ "$FORCE" = 1 ] || die "Docker is installed: it manages iptables too and would conflict. Use a dedicated server, or --force." 5
+    warn "Docker present (--force): Docker networking may break"
+  fi
+}
+
+install_packages() {
+  export DEBIAN_FRONTEND=noninteractive
+  echo "iptables-persistent iptables-persistent/autosave_v4 boolean false" | debconf-set-selections
+  echo "iptables-persistent iptables-persistent/autosave_v6 boolean false" | debconf-set-selections
+  apt-get update -qq
+  apt-get install -y -qq wireguard-tools iptables iptables-persistent conntrack \
+    mosh tmux curl ca-certificates unattended-upgrades >/dev/null
+  modprobe wireguard 2>/dev/null || true
+  [ -d /sys/module/wireguard ] || die "the kernel has no WireGuard support" 5
+  ok "packages: wireguard-tools iptables iptables-persistent mosh tmux unattended-upgrades"
+}
+
+write_network_env() {
+  local pub_if
+  pub_if=$(ip -o -4 route show default | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
+  [ -n "$pub_if" ] || die "no default route: can't find the public interface" 5
+  mkdir -p "$P1X_ETC"; chmod 755 "$P1X_ETC"
+  if [ ! -f "$P1X_ETC/network.env" ]; then
+    cat > "$P1X_ETC/network.env" <<EOF
+# p1x network settings, read by p1x-firewall and p1x-server
+PUB_IF=$pub_if
+WG_IF=$WG_IF
+WG_PORT=$WG_PORT
+VPN_NET=$VPN_NET
+VM_BRIDGE=br-p1x
+VM_NET=10.9.0.0/16
+VM_EGRESS_TCP="22,80,443"
+SSH_PORT=22
+P1XD_PORT=7070
+MCP_PORT=8080
+MOSH_PORTS=60000:61000
+ALLOW_PUBLIC_PING=1
+EOF
+  fi
+  # shellcheck source=/dev/null
+  . "$P1X_ETC/network.env"
+  ok "public interface $PUB_IF, VPN $VPN_NET, WireGuard udp/$WG_PORT"
+}
+
+write_sysctl() {
+  cat > /etc/sysctl.d/90-p1x.conf <<'EOF'
+# p1x: routing for the VPN and microVMs, plus basic network hardening
+net.ipv4.ip_forward = 1
+net.ipv4.conf.all.rp_filter = 1
+net.ipv4.conf.default.rp_filter = 1
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.all.log_martians = 1
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.tcp_syncookies = 1
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+EOF
+  sysctl --system >/dev/null
+  ok "kernel settings (forwarding on, redirects off, syncookies on)"
+}
+
+setup_wireguard() {
+  mkdir -p "$WG_DIR"; chmod 700 "$WG_DIR"
+  if [ ! -f "$WG_DIR/$WG_IF.key" ]; then
+    (umask 077; wg genkey > "$WG_DIR/$WG_IF.key")
+    wg pubkey < "$WG_DIR/$WG_IF.key" > "$WG_DIR/$WG_IF.pub"
+  fi
+  if [ ! -f "$(conf)" ]; then
+    (umask 077; cat > "$(conf)" <<EOF
+# p1x WireGuard server. Peers are managed with: p1x-server add-peer / remove-peer
+[Interface]
+Address = $(server_vpn_ip "$VPN_NET")/${VPN_NET#*/}
+ListenPort = $WG_PORT
+PrivateKey = $(cat "$WG_DIR/$WG_IF.key")
+EOF
+)
+  fi
+  cmd_add_peer --name "$PEER_NAME" --pubkey "$PEER_KEY" --ip "$PEER_IP"
+  systemctl enable --quiet "wg-quick@$WG_IF"
+  if wg_live; then
+    wg syncconf "$WG_IF" <(wg-quick strip "$WG_IF")
+  else
+    systemctl start "wg-quick@$WG_IF"
+  fi
+  wg_live || die "WireGuard interface $WG_IF did not come up (journalctl -u wg-quick@$WG_IF)"
+  ok "WireGuard $WG_IF up on $(server_vpn_ip "$VPN_NET"), udp/$WG_PORT"
+}
+
+harden_ssh() {
+  [ "$HARDEN_SSH" = 1 ] || { warn "SSH hardening skipped (--no-ssh-hardening)"; return 0; }
+  grep -qE '^\s*Include\s+/etc/ssh/sshd_config.d/\*\.conf' /etc/ssh/sshd_config \
+    || die "sshd_config does not include sshd_config.d; refusing to guess" 5
+  # 00- so it wins: for sshd the first value read is the one used.
+  cat > /etc/ssh/sshd_config.d/00-p1x.conf <<'EOF'
+# p1x: keys only. Public reachability is controlled by p1x-firewall.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+PermitEmptyPasswords no
+MaxAuthTries 3
+LoginGraceTime 30
+X11Forwarding no
+EOF
+  sshd -t || { rm -f /etc/ssh/sshd_config.d/00-p1x.conf; die "sshd rejected the hardening config; nothing changed" 1; }
+  systemctl reload ssh 2>/dev/null || systemctl reload sshd
+  ok "SSH: keys only, no passwords, root only with a key"
+}
+
+auto_updates() {
+  cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+  ok "automatic security updates"
+}
+
+cmd_install() {
+  PEER_KEY="" PEER_NAME=laptop PEER_IP="" WG_PORT=51820 VPN_NET=10.8.0.0/24 HARDEN_SSH=1 FORCE=0
+  while [ $# -gt 0 ]; do case "$1" in
+    --peer-pubkey) PEER_KEY=$2; shift 2 ;;
+    --peer-name)   PEER_NAME=$2; shift 2 ;;
+    --peer-ip)     PEER_IP=$2; shift 2 ;;
+    --wg-port)     WG_PORT=$2; shift 2 ;;
+    --vpn-net)     VPN_NET=$2; shift 2 ;;
+    --no-ssh-hardening) HARDEN_SSH=0; shift ;;
+    --force)       FORCE=1; shift ;;
+    *) die "install: unknown option $1" 2 ;; esac; done
+  valid_key "$PEER_KEY" || die "--peer-pubkey is missing or not a WireGuard public key" 2
+  [ -n "$PEER_IP" ] || PEER_IP=$(server_vpn_ip "$VPN_NET" | awk -F. '{print $1"."$2"."$3"."$4+1}')   # 10.8.0.2
+
+  need_root
+  mkdir -p "$LOG_DIR"
+  exec 2> >(tee -a "$LOG_DIR/install.log" >&2)
+  echo "---- $(date -Is) p1x-server install" >&2
+
+  step "Checking the server";      check_os; check_conflicts
+  step "Installing packages";      install_packages
+  step "Network settings";         write_network_env; write_sysctl
+  step "WireGuard";                setup_wireguard
+  step "SSH";                      harden_ssh
+  step "Updates";                  auto_updates
+  step "Firewall (bootstrap profile: WireGuard + SSH public, everything else closed)"
+  install -m 755 "$HERE/p1x-firewall" "$SBIN/p1x-firewall"
+  [ "$HERE/p1x-server" -ef "$SBIN/p1x-server" ] || install -m 755 "$HERE/p1x-server" "$SBIN/p1x-server"
+  "$SBIN/p1x-firewall" apply bootstrap >&2
+  ok "firewall applied; waiting for confirmation from a new connection"
+
+  echo "P1X_SERVER_PUBKEY=$(cat "$WG_DIR/$WG_IF.pub")"
+  echo "P1X_WG_PORT=$WG_PORT"
+  echo "P1X_SERVER_VPN_IP=$(server_vpn_ip "$VPN_NET")"
+  echo "P1X_VPN_NET=$VPN_NET"
+  echo "P1X_PEER_IP=$PEER_IP"
+  echo "P1X_PUBLIC_IF=$PUB_IF"
+  echo "P1X_FIREWALL=pending:bootstrap"
+}
+
+cmd_status() {
+  # shellcheck source=/dev/null
+  [ -f "$P1X_ETC/network.env" ] && . "$P1X_ETC/network.env"
+  echo "== WireGuard"; wg show "$WG_IF" 2>/dev/null || echo "  $WG_IF is down"
+  echo "== Firewall";  "$SBIN/p1x-firewall" status
+}
+
+case "${1:-}" in
+  install)     shift; cmd_install "$@" ;;
+  add-peer)    shift; need_root; cmd_add_peer "$@" ;;
+  remove-peer) shift; need_root; cmd_remove_peer "$@" ;;
+  lockdown)    need_root; "$SBIN/p1x-firewall" apply locked ;;
+  status)      cmd_status ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
+esac

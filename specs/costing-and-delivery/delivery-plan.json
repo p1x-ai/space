@@ -1,0 +1,1977 @@
+{
+  "schema_version": "1.0.0",
+  "project": "p1x",
+  "generated_at": "2026-12-08",
+  "status": "planned_not_executed",
+  "sources_of_truth": {
+    "specs_dir": "p1x-specs/",
+    "master_prompt": "master-prompt.md",
+    "requirement_count": 162,
+    "read_only_specs": true
+  },
+  "schedule_summary": {
+    "workstreams": 11,
+    "waves": 4,
+    "max_parallel_workstreams": 4,
+    "focused_agent_hours": {
+      "min": 150,
+      "max": 220
+    },
+    "estimated_wall_clock_days_automated": {
+      "min": 2.0,
+      "max": 4.0
+    },
+    "human_acceptance_included_in_days": false
+  },
+  "calibration_rules": [
+    {
+      "id": "rule-1-caching-context",
+      "name": "Per-workstream Context Packs + Prompt Caching (60\u201365% hit rate)",
+      "effect": "Cuts input tokens ~25% via focused .harness/context/<ws>.md files and lowers repeated prefix reads 10\u201320x on cache-supported OpenRouter models."
+    },
+    {
+      "id": "rule-2-selective-cerebras",
+      "name": "Selective Cerebras Pinning on R5 Bulk Bursts",
+      "effect": "Keep openai/gpt-oss-120b pinned to Cerebras (~3,000 tok/s) only on R5 boilerplate (+$1.58 over Qwen4 MoE); avoid paying Cerebras premiums where latency is not the bottleneck."
+    },
+    {
+      "id": "rule-3-task-group-routing",
+      "name": "Strict R1\u2013R9 Task-Group Routing + Independent Model Families",
+      "effect": "Spend 87% of dollars on security (R1), core architecture (R2), audits (R6), and debugging (R7); route bulk/docs/chores (R4/R5/R8/R9) to fast/cheap families while enforcing builder_family != reviewer_family."
+    }
+  ],
+  "models_openrouter_usd_per_1m": {
+    "sonnet": {
+      "slug": "anthropic/claude-sonnet-5.5",
+      "label": "Claude Sonnet 5.5",
+      "family": "anthropic",
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1
+    },
+    "opus": {
+      "slug": "anthropic/claude-opus-5.5",
+      "label": "Claude Opus 5.5",
+      "family": "anthropic",
+      "input": 4.0,
+      "output": 20.0,
+      "cache_read": 0.2
+    },
+    "haiku": {
+      "slug": "anthropic/claude-haiku-5.5",
+      "label": "Claude Haiku 5.5",
+      "family": "anthropic",
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01
+    },
+    "terra": {
+      "slug": "openai/gpt-6.1-terra",
+      "label": "GPT-6.1 Terra",
+      "family": "openai",
+      "input": 1.0,
+      "output": 5.0,
+      "cache_read": 0.05
+    },
+    "luna": {
+      "slug": "openai/gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "family": "openai",
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01
+    },
+    "oss_cer": {
+      "slug": "openai/gpt-oss-120b (Cerebras)",
+      "label": "GPT-OSS 120B @Cerebras",
+      "family": "openai",
+      "input": 0.35,
+      "output": 0.75,
+      "cache_read": 0.35
+    },
+    "oss_or": {
+      "slug": "openai/gpt-oss-120b",
+      "label": "GPT-OSS 120B (OR)",
+      "family": "openai",
+      "input": 0.09,
+      "output": 0.36,
+      "cache_read": 0.09
+    },
+    "ds_pro": {
+      "slug": "~deepseek/deepseek-pro-latest",
+      "label": "DeepSeek Pro",
+      "family": "deepseek",
+      "input": 0.1259,
+      "output": 4.4,
+      "cache_read": 0.1259
+    },
+    "ds_flash": {
+      "slug": "deepseek/deepseek-v4.1-flash-1017",
+      "label": "DeepSeek V4.1 Flash",
+      "family": "deepseek",
+      "input": 0.02,
+      "output": 0.2,
+      "cache_read": 0.001
+    },
+    "qwen4": {
+      "slug": "qwen/qwen4-35b-a3b",
+      "label": "Qwen4 35B-A3B",
+      "family": "qwen",
+      "input": 0.06,
+      "output": 0.36,
+      "cache_read": 0.003
+    },
+    "kimi_or": {
+      "slug": "~moonshotai/kimi-pro-latest",
+      "label": "Kimi Pro Latest",
+      "family": "moonshot",
+      "input": 0.2403,
+      "output": 8.1523,
+      "cache_read": 0.2
+    },
+    "gem_hy": {
+      "slug": "~google/gemini-hydrogen-latest",
+      "label": "Gemini Hydrogen",
+      "family": "google",
+      "input": 1.5,
+      "output": 7.5,
+      "cache_read": 0.075
+    },
+    "human": {
+      "slug": "human-checkpoint",
+      "label": "Human Gate",
+      "family": "human",
+      "input": 0.0,
+      "output": 0.0,
+      "cache_read": 0.0
+    }
+  },
+  "cost_waterfall_midpoint_usd": [
+    {
+      "stage": "0A",
+      "label": "Single frontier (Claude Sonnet 5.5, 17 streams, no LSP/cache)",
+      "input_m": 200.0,
+      "output_m": 13.6,
+      "cost_usd": 536.0
+    },
+    {
+      "stage": "0B",
+      "label": "Verda 3-model baseline (Kimi/GLM/DSF, 17 streams, no LSP/cache)",
+      "input_m": 200.0,
+      "output_m": 13.6,
+      "cost_usd": 292.3
+    },
+    {
+      "stage": "0C",
+      "label": "OpenRouter unoptimized mix (17 streams, no LSP/cache)",
+      "input_m": 200.0,
+      "output_m": 13.6,
+      "cost_usd": 166.14
+    },
+    {
+      "stage": "1",
+      "label": "+ 11-stream architecture wins + gopls/linters (0% cache)",
+      "input_m": 81.2,
+      "output_m": 7.0,
+      "cost_usd": 72.48
+    },
+    {
+      "stage": "2",
+      "label": "+ 3 calibration rules (Context Packs + 60\u201365% cache + R1\u2013R9 routing)",
+      "input_m": 61.0,
+      "output_m": 7.0,
+      "cost_usd": 37.38
+    }
+  ],
+  "architecture_wins": [
+    {
+      "id": "win-1",
+      "title": "3-Drive Firecracker VMs (RO Base + RO Tool + RW Data)",
+      "hours_saved": "15-25",
+      "spec_impact": "Amends VM-011 / golden image copy layout",
+      "summary": "Mount /dev/vda (base.ext4) and /dev/vdb (template-<lang>.ext4 at /opt/p1x-tools) read-only and shared across VMs; keep repo, /home/dev, SSH host keys, and machine-id on per-VM sparse RW /dev/vdc.",
+      "security_and_quality_gain": "Instant VM creation, zero-loss OS/template upgrades, and hypervisor-enforced immutability against agent persistence in OS/tool binaries."
+    },
+    {
+      "id": "win-2",
+      "title": "Unified Unprivileged p1x guestd Process",
+      "hours_saved": "25-35",
+      "spec_impact": "Internal guest process layout (preserves all ports and boundaries)",
+      "summary": "Combine MCP server (:3000), LLM proxy (:8787), task pipeline orchestrator, live model config, and in-memory budgets/activity into one dev-owned Go process; keep root MMDS boot/block/vsock in a tiny <200-line init.",
+      "security_and_quality_gain": "Direct in-memory task cost/ID attribution, atomic live config reloads, zero log-tailing races, intact root/dev privilege separation."
+    },
+    {
+      "id": "win-3",
+      "title": "In-p1xd MCP Reverse Proxy on :8080 (Replace HAProxy)",
+      "hours_saved": "15-20",
+      "spec_impact": "Overrides decision D10 (requires explicit human approval)",
+      "summary": "Bind 10.8.0.1:8080 inside p1xd (~80 lines of stdlib httputil.ReverseProxy) to validate device SHA-256 bearer tokens, auto-start stopped VMs, record MCP activity, strip device token, and inject per-VM mcp_token.",
+      "security_and_quality_gain": "Resolves the P0 device-vs-VM MCP credential mismatch natively and eliminates HAProxy templating, reloads, and log scraping."
+    },
+    {
+      "id": "win-4",
+      "title": "Static dnsmasq Config + Plain Hosts File + SIGHUP",
+      "hours_saved": "6-8",
+      "spec_impact": "Fully spec-compliant",
+      "summary": "Use one static /etc/dnsmasq.d/p1x.conf (bind-dynamic, interface=p1x0, interface=br-p1x*, addn-hosts=/var/lib/p1x/hosts) and atomically rewrite a 1-line-per-VM hosts file + SIGHUP.",
+      "security_and_quality_gain": "25 lines of Go instead of a template engine; works cleanly with per-project bridges."
+    },
+    {
+      "id": "win-5",
+      "title": "Single Go Security Core + Thin Break-Glass Wrapper",
+      "hours_saved": "12-16",
+      "spec_impact": "Fully spec-compliant",
+      "summary": "Fix the netns systemd-escape bug in M0 reference scripts, freeze them as behavioral fixtures, and put all new logic (--vpn-net, rotation, crash-safe rollback, preflight) once in internal/secure.",
+      "security_and_quality_gain": "Eliminates bash/Go security drift while keeping /usr/local/sbin/p1x-firewall open-ssh fully compatible."
+    },
+    {
+      "id": "win-6",
+      "title": "Phase-0 internal/ports + Fakes + Day-0 OpenCode v2.4.5 Probe",
+      "hours_saved": "20-30",
+      "spec_impact": "Resolves Q3 / VM-030 early",
+      "summary": "Freeze 6 external boundary interfaces (SSHRunner, Firecracker, Network, GitProvider, OpenCodeClient, Keychain) + deterministic fakes before Wave 1, and probe the already-installed opencode v2.4.5 on Day 0.",
+      "security_and_quality_gain": "Prevents cross-branch merge collisions and removes the #1 M3 external API risk before coding begins."
+    }
+  ],
+  "host_toolchain_readiness": [
+    {
+      "tool": "go",
+      "role": "Compiler, go vet, go test -race",
+      "tier": "Tier 1 - Essential",
+      "installed": false
+    },
+    {
+      "tool": "gopls",
+      "role": "Go LSP (types, find-references, inline diagnostics)",
+      "tier": "Tier 1 - Essential",
+      "installed": false
+    },
+    {
+      "tool": "staticcheck",
+      "role": "Mandatory static gate (master-prompt \u00a76.1)",
+      "tier": "Tier 1 - Essential",
+      "installed": false
+    },
+    {
+      "tool": "shellcheck",
+      "role": "Mandatory Bash gate for M0/M1 scripts",
+      "tier": "Tier 1 - Essential",
+      "installed": false
+    },
+    {
+      "tool": "oapi-codegen",
+      "role": "Generate Go stubs from api/p1xd.openapi.yaml",
+      "tier": "Tier 1 - Essential",
+      "installed": false
+    },
+    {
+      "tool": "@redocly/cli",
+      "role": "OpenAPI 3.1 schema validator",
+      "tier": "Tier 1 - Essential",
+      "installed": false
+    },
+    {
+      "tool": "golangci-lint",
+      "role": "gosec, errcheck, bodyclose, nilerr",
+      "tier": "Tier 2 - High ROI",
+      "installed": false
+    },
+    {
+      "tool": "bash-language-server",
+      "role": "Bash LSP wrapping shellcheck",
+      "tier": "Tier 2 - High ROI",
+      "installed": false
+    },
+    {
+      "tool": "yaml-language-server",
+      "role": "OpenAPI & CI YAML LSP",
+      "tier": "Tier 2 - High ROI",
+      "installed": false
+    },
+    {
+      "tool": "gitleaks",
+      "role": "Mandatory pre-merge secret scan (\u00a76.2)",
+      "tier": "Tier 2 - High ROI",
+      "installed": false
+    },
+    {
+      "tool": "govulncheck",
+      "role": "Continuous Go CVE audit (M4 checklist)",
+      "tier": "Tier 2 - High ROI",
+      "installed": false
+    },
+    {
+      "tool": "rg / jq / git / node / opencode v2.4.5",
+      "role": "Search, JSON, VCS, JS check, OpenCode probe",
+      "tier": "Ready",
+      "installed": true
+    }
+  ],
+  "human_gates": [
+    {
+      "milestone": "Phase 0",
+      "timing": "Before Wave 1",
+      "requirement": "Approve OpenRouter/Verda roster, bake-off metrics, and 6 architecture wins."
+    },
+    {
+      "milestone": "M0",
+      "timing": "Async during Wave 2",
+      "requirement": "Run fixed root firewall-netns-test.sh + disposable Debian 12 server + external nmap scan."
+    },
+    {
+      "milestone": "M1",
+      "timing": "Async during Wave 2/3",
+      "requirement": "Fresh install, idempotent rerun, device add/rotate/revoke, network-cut rollback, reboot."
+    },
+    {
+      "milestone": "M2",
+      "timing": "After Wave 3",
+      "requirement": "Real KVM jailer/seccomp, hostile-L2 ARP/IP spoof test, live Git provider deploy keys, Q8 sudo decision."
+    },
+    {
+      "milestone": "M3",
+      "timing": "After Wave 3",
+      "requirement": "Real OpenRouter + Cerebras builder test, live MCP client (OpenCode/Cursor), Q9 tier slugs."
+    },
+    {
+      "milestone": "M4",
+      "timing": "Release Gate",
+      "requirement": "Choose <org> (Q1), keyless cosign signing, fresh macOS/Linux laptop acceptance, external pentest."
+    }
+  ],
+  "waves": [
+    {
+      "id": "wave0",
+      "label": "Wave 0 \u2014 Foundation & Interface Freeze",
+      "window": "Day 0 \u2013 0.5",
+      "parallelism": "Sequential",
+      "themes": [
+        {
+          "id": "ws-0-foundation",
+          "branch": "main (Phase 0)",
+          "title": "Phase 0 \u00b7 Contracts, Context Packs & Day-0 Probes",
+          "risk": "R6",
+          "effort": "12\u201316 h",
+          "milestone": "Phase 0",
+          "depends_on": [],
+          "critical": true,
+          "summary": "Freeze internal/spec, internal/ports + fakes, probe local OpenCode v2.4.5, run 3-task bake-off, and build per-workstream Context Packs.",
+          "tasks": [
+            {
+              "id": "p0-1",
+              "title": "Extract all 162 requirement IDs + generate 11 Context Packs",
+              "group": "R9",
+              "primary": "ds_flash",
+              "calls": [
+                [
+                  "ds_flash",
+                  3.5,
+                  0.3,
+                  0.65
+                ]
+              ],
+              "reqs": "All 162 IDs (SEC/LLM/CON/DMN/VM/CLI/GIT/PRJ/PKG/INS/ARC/API)",
+              "review": "Verified by grep count against p1x-specs/specs/*.md",
+              "check": "wc -l .harness/requirements.csv (162 data rows)",
+              "desc": "Build .harness/requirements.csv and compact .harness/context/<ws>.md files so downstream agents stop re-reading all 16 specs."
+            },
+            {
+              "id": "p0-2",
+              "title": "Design addendum + Day-0 OpenCode v2.4.5 contract probe",
+              "group": "R6",
+              "primary": "kimi_or",
+              "calls": [
+                [
+                  "kimi_or",
+                  1.5,
+                  0.1,
+                  0.6
+                ],
+                [
+                  "gem_hy",
+                  0.8,
+                  0.06,
+                  0.6
+                ]
+              ],
+              "reqs": "VM-030, LLM-060, DMN-032, Q1\u2013Q10, P0 spec gaps",
+              "review": "Cross-family audit (Kimi Pro + Gemini Hydrogen)",
+              "check": "docs/decisions.md + opencode v2.4.5 config/session schema test",
+              "desc": "Document 3-drive VMs, unified guestd, in-p1xd MCP proxy, per-project bridges, and verify OpenCode v2.4.5 config keys right on this machine."
+            },
+            {
+              "id": "p0-3",
+              "title": "Run 3-task model bake-off & calibrate routing.toml",
+              "group": "R4",
+              "primary": "qwen4",
+              "calls": [
+                [
+                  "sonnet",
+                  0.165,
+                  0.02,
+                  0.5
+                ],
+                [
+                  "haiku",
+                  0.207,
+                  0.028,
+                  0.5
+                ],
+                [
+                  "qwen4",
+                  0.207,
+                  0.028,
+                  0.5
+                ],
+                [
+                  "ds_flash",
+                  0.207,
+                  0.028,
+                  0.5
+                ],
+                [
+                  "oss_cer",
+                  0.165,
+                  0.024,
+                  0.0
+                ]
+              ],
+              "reqs": "master-prompt.md \u00a72.5 calibration",
+              "review": "Cross-family review of R1/R2/R5 samples",
+              "check": ".harness/bakeoff.md + .harness/routing.toml",
+              "desc": "Benchmark first-pass approval, tool-call reliability, latency, and cost on firewall render, address allocation, and p1x version."
+            },
+            {
+              "id": "p0-4",
+              "title": "Skeleton repo, oapi-codegen, internal/ports & in-memory fakes",
+              "group": "R4",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "luna",
+                  0.165,
+                  0.02,
+                  0.6
+                ],
+                [
+                  "haiku",
+                  0.496,
+                  0.065,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.207,
+                  0.02,
+                  0.65
+                ]
+              ],
+              "reqs": "ARC-001, API-001..002, spec 11 \u00a77 layout",
+              "review": "GPT-6.1 Terra review of shared interfaces",
+              "check": "make build lint test (passes on skeleton + fakes)",
+              "desc": "Freeze 6 external interfaces (SSHRunner, Firecracker, Network, GitProvider, OpenCodeClient, Keychain) + deterministic fakes so Waves 1\u20133 never collide."
+            },
+            {
+              "id": "p0-gate",
+              "title": "Human Checkpoint 0 \u00b7 Approve routing & 6 architecture wins",
+              "group": "R1",
+              "primary": "human",
+              "is_human": true,
+              "calls": [],
+              "reqs": "master-prompt.md \u00a77 Phase 0 stop",
+              "review": "Human sign-off",
+              "check": "Human approves bake-off, OpenRouter roster, and spec addendum",
+              "desc": "Confirm model IDs, budget ceiling, and spec-affecting wins (3-drive VMs, unified guestd, in-p1xd MCP proxy)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wave1",
+      "label": "Wave 1 \u2014 4 Independent Parallel Tracks (4/4 Slots Full)",
+      "window": "Day 0.5 \u2013 1.5",
+      "parallelism": "4 parallel",
+      "themes": [
+        {
+          "id": "ws-1-secure",
+          "branch": "ws/1-secure-core",
+          "title": "1 \u00b7 Secure-Space Core & Hardened M0 Assets",
+          "risk": "R1",
+          "effort": "14\u201320 h",
+          "milestone": "M0",
+          "depends_on": [
+            "ws-0-foundation"
+          ],
+          "critical": true,
+          "summary": "Fix netns rollback safety in reference scripts, then build one canonical Go security core (firewall, WireGuard, crash-safe rollback).",
+          "tasks": [
+            {
+              "id": "w1-s1",
+              "title": "Step-1 contract tests + fix firewall-netns-test systemd escape",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.39,
+                  0.041,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.177,
+                  0.017,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.142,
+                  0.01,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.106,
+                  0.017,
+                  0.6
+                ]
+              ],
+              "reqs": "SEC-050..055, SEC-060..063, M0 scripts",
+              "review": "Dual R1 review (GPT-6.1 Terra + DeepSeek Pro)",
+              "check": "shellcheck assets/**; bash mock-install-test.sh",
+              "desc": "Ensure netns rollback never invokes host systemd-run; embed M0 scripts cleanly without duplicating future logic in bash."
+            },
+            {
+              "id": "w1-s2",
+              "title": "Go IPv4/IPv6 firewall renderer (per-project br-p1x+ isolation)",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.461,
+                  0.048,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.213,
+                  0.017,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.177,
+                  0.014,
+                  0.0
+                ]
+              ],
+              "reqs": "SEC-001..002, SEC-040..043, SEC-070",
+              "review": "Dual R1 review + golden shell-equivalence vectors",
+              "check": "go test -race ./internal/secure -run Firewall",
+              "desc": "Render atomic iptables-restore / ip6tables-restore rules matching per-project bridges (br-p1x+) and configurable VPN/egress ranges."
+            },
+            {
+              "id": "w1-s3",
+              "title": "Crash-safe rollback generations + WireGuard peer & rotation writers",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.496,
+                  0.051,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.248,
+                  0.02,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.213,
+                  0.014,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.142,
+                  0.024,
+                  0.6
+                ]
+              ],
+              "reqs": "SEC-020..025, SEC-050..055",
+              "review": "Dual R1 review + double-apply/partial-fail race tests",
+              "check": "go test -race ./internal/secure/... && gitleaks detect",
+              "desc": "Arm rollback before mutation, lock pending rule generation, recover partial v4/v6 apply, and support pending-peer key rotation."
+            },
+            {
+              "id": "w1-s4",
+              "title": "M0 acceptance procedures (root netns + disposable server)",
+              "group": "R8",
+              "primary": "ds_flash",
+              "calls": [
+                [
+                  "ds_flash",
+                  0.298,
+                  0.049,
+                  0.6
+                ],
+                [
+                  "qwen4",
+                  0.119,
+                  0.021,
+                  0.6
+                ]
+              ],
+              "reqs": "SEC-T1..T9",
+              "review": "Qwen4 review",
+              "check": "docs/acceptance/m0-secure-space.md complete",
+              "desc": "Exact human-run commands for root netns verification, nmap surface scan, and network-cut rollback proof."
+            }
+          ]
+        },
+        {
+          "id": "ws-2-cli",
+          "branch": "ws/2-cli-core",
+          "title": "2 \u00b7 Local CLI Grammar, Output, Keychain & VPN",
+          "risk": "R5",
+          "effort": "18\u201326 h",
+          "milestone": "M1",
+          "depends_on": [
+            "ws-0-foundation"
+          ],
+          "critical": false,
+          "summary": "Cobra command tree, stdout/stderr/JSON/exit-code conventions, 0600 profiles, OS keychain fallback, and split-tunnel VPN wrapper.",
+          "tasks": [
+            {
+              "id": "w1-c1",
+              "title": "Command grammar, global flags, non-TTY & exact exit codes (0..6, 130)",
+              "group": "R5",
+              "primary": "oss_cer",
+              "calls": [
+                [
+                  "qwen4",
+                  0.323,
+                  0.041,
+                  0.6
+                ],
+                [
+                  "oss_cer",
+                  1.161,
+                  0.204,
+                  0.0
+                ],
+                [
+                  "haiku",
+                  0.516,
+                  0.061,
+                  0.65
+                ],
+                [
+                  "ds_flash",
+                  0.323,
+                  0.061,
+                  0.65
+                ]
+              ],
+              "reqs": "CLI-001..013, CLI-030..031, CLI-050",
+              "review": "Claude Haiku 5.5 review + golden exit-code fixtures",
+              "check": "go test ./internal/cli -run Conventions",
+              "desc": "Implement noun/verb aliases, progress on stderr / results on stdout, JSON error envelope, NO_COLOR, and --confirm=<name>."
+            },
+            {
+              "id": "w1-c2",
+              "title": "Remote profiles, atomic 0600 config writers, keychain & SSH config",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.319,
+                  0.034,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.142,
+                  0.014,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.142,
+                  0.01,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.106,
+                  0.017,
+                  0.6
+                ]
+              ],
+              "reqs": "CLI-020, CON-032, SEC-021",
+              "review": "Dual R1 review (secret handling & file permissions)",
+              "check": "go test ./internal/cli -run Store && gitleaks detect",
+              "desc": "XDG/P1X_HOME support, macOS Keychain / Linux Secret Service with 0600 file fallback, idempotent # BEGIN p1x SSH blocks."
+            },
+            {
+              "id": "w1-c3",
+              "title": "Version compatibility, remote list/use/status & local VPN commands",
+              "group": "R5",
+              "primary": "oss_cer",
+              "calls": [
+                [
+                  "oss_cer",
+                  0.774,
+                  0.15,
+                  0.0
+                ],
+                [
+                  "haiku",
+                  0.387,
+                  0.041,
+                  0.65
+                ],
+                [
+                  "ds_flash",
+                  0.323,
+                  0.054,
+                  0.65
+                ]
+              ],
+              "reqs": "CLI-040..041, ARC-002, SEC-002",
+              "review": "Haiku 5.5 review",
+              "check": "go test ./internal/cli/...",
+              "desc": "Major-version refusal with upgrade hint, unknown-field tolerance, local route-clash warning, and vpn up/down/status."
+            }
+          ]
+        },
+        {
+          "id": "ws-3-daemon",
+          "branch": "ws/3-daemon-core",
+          "title": "3 \u00b7 p1xd Daemon, TLS/Auth, SQLite Ops & MCP Proxy (:8080)",
+          "risk": "R1",
+          "effort": "24\u201334 h",
+          "milestone": "M1",
+          "depends_on": [
+            "ws-0-foundation"
+          ],
+          "critical": true,
+          "summary": "VPN-only TLS API, SHA-256 device tokens, rate limits, single-writer SQLite WAL ops/SSE, encrypted secrets, and in-p1xd MCP proxy.",
+          "tasks": [
+            {
+              "id": "w1-d1",
+              "title": "VPN-only TLS bind, cert pinning, bearer SHA-256 & rate limiting",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.461,
+                  0.048,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.213,
+                  0.017,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.177,
+                  0.014,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.106,
+                  0.02,
+                  0.6
+                ]
+              ],
+              "reqs": "DMN-001..002, DMN-010..012, API-001..002",
+              "review": "Dual R1 review (auth & TLS pinning)",
+              "check": "go test -race ./internal/daemon -run Auth",
+              "desc": "Bind 10.8.0.1:7070 only with retry if p1x0 missing; 20 req/s throttle; 10 failed auth/min -> 5m block; AES-256-GCM secret store."
+            },
+            {
+              "id": "w1-d2",
+              "title": "SQLite WAL schema, operations queue, target locks & SSE replay",
+              "group": "R2",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "sonnet",
+                  0.403,
+                  0.04,
+                  0.65
+                ],
+                [
+                  "haiku",
+                  1.152,
+                  0.142,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.576,
+                  0.046,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.346,
+                  0.057,
+                  0.6
+                ]
+              ],
+              "reqs": "DMN-003, DMN-020..022, PRJ-022",
+              "review": "GPT-6.1 Terra review + restart/reconnect concurrency tests",
+              "check": "go test -race ./internal/daemon -run Ops",
+              "desc": "Pure-Go SQLite (CGO_ENABLED=0), idempotency keys, 409 conflict on concurrent target op, persisted SSE events with since=seq."
+            },
+            {
+              "id": "w1-d3",
+              "title": "In-p1xd MCP reverse proxy (:8080) with token swap & activity hook",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.354,
+                  0.037,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.177,
+                  0.014,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.142,
+                  0.01,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.106,
+                  0.017,
+                  0.6
+                ]
+              ],
+              "reqs": "CON-020..022, VM-042, DMN-030 (Arch Win #3)",
+              "review": "Dual R1 review (token isolation & device attribution)",
+              "check": "go test -race ./internal/daemon -run MCPProxy",
+              "desc": "Validate device bearer token, auto-start stopped VM, update last_used in memory, strip device token, inject per-VM mcp_token."
+            },
+            {
+              "id": "w1-d4",
+              "title": "OpenAPI contract handlers + expanded /v1/health for doctor",
+              "group": "R4",
+              "primary": "ds_flash",
+              "calls": [
+                [
+                  "luna",
+                  0.165,
+                  0.016,
+                  0.6
+                ],
+                [
+                  "ds_flash",
+                  0.662,
+                  0.089,
+                  0.65
+                ],
+                [
+                  "haiku",
+                  0.331,
+                  0.028,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.207,
+                  0.032,
+                  0.6
+                ]
+              ],
+              "reqs": "API-001..002, spec 02 \u00a710 doctor health fields",
+              "review": "Haiku 5.5 + OpenAPI schema validation",
+              "check": "go test ./internal/daemon -run Contract",
+              "desc": "Wire generated stubs, standardized error exit codes (1..6), listeners/clock/upgrades health payload, and static dnsmasq hosts writer."
+            }
+          ]
+        },
+        {
+          "id": "ws-4-guestd",
+          "branch": "ws/4-guestd-llm-mcp",
+          "title": "4 \u00b7 Unified guestd: LLM Proxy (:8787) & MCP Server (:3000)",
+          "risk": "R1",
+          "effort": "22\u201332 h",
+          "milestone": "M3 (pulled to Wave 1)",
+          "depends_on": [
+            "ws-0-foundation"
+          ],
+          "critical": true,
+          "summary": "Runs as unprivileged dev inside microVMs. Combines OpenRouter/Cerebras streaming proxy, in-memory budgets/logs, and read-only MCP tools.",
+          "tasks": [
+            {
+              "id": "w1-g1",
+              "title": "Streaming OpenRouter proxy (/as/<assistant>/api/v1) + Cerebras routing",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.39,
+                  0.041,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.177,
+                  0.017,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.177,
+                  0.014,
+                  0.0
+                ]
+              ],
+              "reqs": "LLM-040..043, VM-050..051",
+              "review": "Dual R1 review (header redaction & provider pinning)",
+              "check": "go test -race ./internal/guest/llmproxy -run Stream",
+              "desc": "Inject OpenRouter key, provider_order=['Cerebras'] + allow_fallbacks=false for fast tier, strip Accept-Encoding, never log request headers."
+            },
+            {
+              "id": "w1-g2",
+              "title": "Raw/dataset JSONL logger, in-memory task/day budgets & logs retention",
+              "group": "R2",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "sonnet",
+                  0.288,
+                  0.028,
+                  0.65
+                ],
+                [
+                  "haiku",
+                  1.037,
+                  0.125,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.461,
+                  0.04,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.346,
+                  0.051,
+                  0.6
+                ]
+              ],
+              "reqs": "LLM-050, LLM-080..082, VM-052",
+              "review": "GPT-6.1 Terra review + budget/429/redaction tests",
+              "check": "go test -race ./internal/guest/llmproxy/...",
+              "desc": "Record assistant, task_id, actual serving provider, usage, latency, cost_usd; enforce vm_day_usd (429) and task_usd atomically in memory."
+            },
+            {
+              "id": "w1-g3",
+              "title": "Guest MCP Streamable HTTP server + strict /srv/code path sandbox",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.425,
+                  0.044,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.213,
+                  0.017,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.177,
+                  0.014,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.142,
+                  0.024,
+                  0.6
+                ]
+              ],
+              "reqs": "VM-040..042, CON-020..025",
+              "review": "Dual R1 review + traversal/symlink/oversize attack tests",
+              "check": "go test -race ./internal/guest/mcp/...",
+              "desc": "Verify per-VM mcp_token, expose 9 tools (run/status/list/abort_task, ask, diff, read_file, list_files, search), block .., abs paths, external symlinks."
+            },
+            {
+              "id": "w1-g4",
+              "title": "Local p1x mcp stdio bridge + safe client config writers (opencode/cursor/claude)",
+              "group": "R2",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "haiku",
+                  0.691,
+                  0.091,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.288,
+                  0.028,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.288,
+                  0.046,
+                  0.6
+                ]
+              ],
+              "reqs": "CON-020..025, CON-T2..T3",
+              "review": "GPT-6.1 Terra review + backup/token-free config tests",
+              "check": "go test ./internal/cli -run MCPClient",
+              "desc": "Forward stdio MCP over VPN with keychain token; backup client JSON (.p1x-bak), mutate only p1x-<name>-<role>, verify initialize + tools/list."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wave2",
+      "label": "Wave 2 \u2014 4 Parallel Tracks (4/4 Slots Full)",
+      "window": "Day 1.5 \u2013 2.5",
+      "parallelism": "4 parallel",
+      "themes": [
+        {
+          "id": "ws-5-install",
+          "branch": "ws/5-install-devices",
+          "title": "5 \u00b7 Phase A\u2192B Installer, Doctor, Devices & Host Shell",
+          "risk": "R1",
+          "effort": "18\u201326 h",
+          "milestone": "M1",
+          "depends_on": [
+            "ws-1-secure",
+            "ws-2-cli",
+            "ws-3-daemon"
+          ],
+          "critical": true,
+          "summary": "Resumable secure-space \u2192 VPN \u2192 verified Linux binary delivery \u2192 p1xd setup, plus doctor, bootstrap device enrolment, rotation, and host shell.",
+          "tasks": [
+            {
+              "id": "w2-i1",
+              "title": "Phase A\u2192B resumable installer + verified cross-OS Linux binary delivery",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.496,
+                  0.051,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.248,
+                  0.02,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.213,
+                  0.014,
+                  0.0
+                ]
+              ],
+              "reqs": "INS-001..030, PKG-031 fix, SEC-064",
+              "review": "Dual R1 review + failure/lockdown-drop matrix",
+              "check": "go test -race ./internal/cli -run Install",
+              "desc": "Run all preflights before mutation; confirm bootstrap & locked via new SSH connections; detect server arch and upload signed same-version Linux ELF."
+            },
+            {
+              "id": "w2-i2",
+              "title": "Device enrolment bootstrap package & pending-peer key rotation",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.354,
+                  0.037,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.177,
+                  0.014,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.142,
+                  0.01,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.106,
+                  0.02,
+                  0.6
+                ]
+              ],
+              "reqs": "SEC-022..025, DMN-010",
+              "review": "Dual R1 review (enrolment expiry & rollback on failed rotate)",
+              "check": "go test -race ./internal/daemon -run Device",
+              "desc": "Local keygen, out-of-band expiring bootstrap bundle, live peer revocation, and safe rotate via next-free VPN IP before revoking old key."
+            },
+            {
+              "id": "w2-i3",
+              "title": "p1x doctor diagnostics + guarded p1x connect --host (mosh/SSH)",
+              "group": "R5",
+              "primary": "oss_cer",
+              "calls": [
+                [
+                  "oss_cer",
+                  0.645,
+                  0.123,
+                  0.0
+                ],
+                [
+                  "haiku",
+                  0.323,
+                  0.034,
+                  0.65
+                ],
+                [
+                  "ds_flash",
+                  0.258,
+                  0.048,
+                  0.65
+                ]
+              ],
+              "reqs": "CON-030..032, spec 02 \u00a710",
+              "review": "Haiku 5.5 review",
+              "check": "go test ./internal/cli -run 'Doctor|Host'",
+              "desc": "Check handshake, /v1/health, locked firewall, public listeners, clock skew, unattended-upgrades; admin host shell with 10s SSH fallback."
+            },
+            {
+              "id": "w2-m1-gate",
+              "title": "Async Human Gate M0/M1 \u00b7 Disposable server install, rollback & reboot",
+              "group": "R1",
+              "primary": "human",
+              "is_human": true,
+              "calls": [],
+              "reqs": "INS-T1..T6, SEC-T1..T9, Acceptance 2\u20134, 11, 15\u201317",
+              "review": "Human disposable-server evidence",
+              "check": "docs/acceptance/m1-install.md",
+              "desc": "Can run on a disposable Debian 12 VM while Wave 2/3 continue coding independent tracks."
+            }
+          ]
+        },
+        {
+          "id": "ws-6-vm",
+          "branch": "ws/6-vm-runtime",
+          "title": "6 \u00b7 Firecracker Jailer, Per-Project Bridges, 3-Drive Disks & vsock Init",
+          "risk": "R1",
+          "effort": "22\u201332 h",
+          "milestone": "M2",
+          "depends_on": [
+            "ws-1-secure",
+            "ws-3-daemon"
+          ],
+          "critical": true,
+          "summary": "Real L2 isolation (br-p1x-N), jailed unique-UID microVMs, RO base + RO tool + RW data drives, and tiny root vsock init agent.",
+          "tasks": [
+            {
+              "id": "w2-v1",
+              "title": "Per-project bridges (br-p1x-N), tap lifecycle & Firecracker jailer adapter",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.531,
+                  0.054,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.248,
+                  0.02,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.213,
+                  0.014,
+                  0.0
+                ]
+              ],
+              "reqs": "VM-001..002, SEC-040..043",
+              "review": "Dual R1 review (unique UID, cgroups, seccomp, L2 separation)",
+              "check": "go test -race ./internal/vm -run 'Jailer|Bridge'",
+              "desc": "One bridge per project eliminates shared-L2 ARP/IP spoofing; jailer chroot, unique UID/GID >=100000, cgroup caps, Firecracker Unix-socket HTTP API."
+            },
+            {
+              "id": "w2-v2",
+              "title": "3-drive Firecracker storage (RO base + RO template + RW sparse data)",
+              "group": "R3",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "terra",
+                  0.6,
+                  0.057,
+                  0.65
+                ],
+                [
+                  "haiku",
+                  1.6,
+                  0.189,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.8,
+                  0.057,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.5,
+                  0.076,
+                  0.6
+                ]
+              ],
+              "reqs": "VM-010..012, PRJ-P2, Arch Win #1",
+              "review": "DeepSeek Pro review + upgrade/rollback snapshot tests",
+              "check": "go test ./internal/vm -run Disks",
+              "desc": "Mount /dev/vda (base) and /dev/vdb (template) read-only; /dev/vdc holds /srv, /home/dev, SSH host keys & machine-id for zero-loss upgrades."
+            },
+            {
+              "id": "w2-v3",
+              "title": "Root guest-init + narrow vsock control agent (MMDS once & block)",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.425,
+                  0.044,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.213,
+                  0.017,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.177,
+                  0.014,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.106,
+                  0.02,
+                  0.6
+                ]
+              ],
+              "reqs": "DMN-050..051, VM-020, CON-012",
+              "review": "Dual R1 review (no shell RPC, MMDS block before dev starts)",
+              "check": "go test -race ./internal/guest/init/...",
+              "desc": "Read MMDS once, populate /run/p1x tmpfs, firewall-block 169.254.169.254, report SSH public host key & ready over vsock, accept typed config reloads."
+            }
+          ]
+        },
+        {
+          "id": "ws-7-git",
+          "branch": "ws/7-git-providers",
+          "title": "7 \u00b7 Git Providers, Deploy Keys, Protected Branches & PR Poller",
+          "risk": "R1",
+          "effort": "12\u201318 h",
+          "milestone": "M2",
+          "depends_on": [
+            "ws-2-cli",
+            "ws-3-daemon"
+          ],
+          "critical": false,
+          "summary": "Consented local credential discovery, per-VM ed25519 deploy keys, pre-push + server branch guards, and p1xd PR opener.",
+          "tasks": [
+            {
+              "id": "w2-git1",
+              "title": "Local credential detection (gh/glab/git-cred/ssh) + explicit consent flow",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.283,
+                  0.031,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.142,
+                  0.014,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.106,
+                  0.007,
+                  0.0
+                ]
+              ],
+              "reqs": "GIT-001..004, CLI-011",
+              "review": "Dual R1 review (zero unintended secret exfiltration)",
+              "check": "go test ./internal/cli -run RemoteGit",
+              "desc": "Probe local tools without sending anything; show source/account only; validate token scopes against provider API with exact missing-scope hints."
+            },
+            {
+              "id": "w2-git2",
+              "title": "GitHub/GitLab/Bitbucket/SSH adapters, deploy keys & idempotent cleanup",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.39,
+                  0.041,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.177,
+                  0.017,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.142,
+                  0.01,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.142,
+                  0.024,
+                  0.6
+                ]
+              ],
+              "reqs": "GIT-010..012, GIT-030..032",
+              "review": "Dual R1 review + fake-provider conformance matrix",
+              "check": "go test -race ./internal/daemon/git/...",
+              "desc": "Register per-VM write deploy keys with stable provider IDs; delete keys on project delete; keep user token strictly on host (never in VM)."
+            },
+            {
+              "id": "w2-git3",
+              "title": "Protected-branch pre-push hook, server branch validation & PR poller",
+              "group": "R2",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "haiku",
+                  0.691,
+                  0.085,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.288,
+                  0.028,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.23,
+                  0.04,
+                  0.6
+                ]
+              ],
+              "reqs": "GIT-020..021, DMN-060, VM-060..062",
+              "review": "GPT-6.1 Terra review",
+              "check": "go test ./internal/daemon/git -run 'Hook|PR'",
+              "desc": "Enforce agent/* branch invariant server-side + guest pre-push hook; poll pushed agent/* branches every 60s and open one PR per branch."
+            }
+          ]
+        },
+        {
+          "id": "ws-8-assistants",
+          "branch": "ws/8-assistants",
+          "title": "8 \u00b7 Assistant Pipeline Engine, Prompts & Models/Task Commands",
+          "risk": "R2",
+          "effort": "16\u201324 h",
+          "milestone": "M3 (pulled to Wave 2)",
+          "depends_on": [
+            "ws-4-guestd"
+          ],
+          "critical": true,
+          "summary": "In-process guestd pipeline state machine driving OpenCode: explore\u2192plan\u2192build/review\u2192test\u2192branch review\u2192docs, retries, debugger, and budgets.",
+          "tasks": [
+            {
+              "id": "w2-a1",
+              "title": "Typed model config inheritance (default > template > project > role) & renderer",
+              "group": "R4",
+              "primary": "ds_flash",
+              "calls": [
+                [
+                  "luna",
+                  0.165,
+                  0.02,
+                  0.6
+                ],
+                [
+                  "ds_flash",
+                  0.579,
+                  0.081,
+                  0.65
+                ],
+                [
+                  "haiku",
+                  0.289,
+                  0.028,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.207,
+                  0.032,
+                  0.6
+                ]
+              ],
+              "reqs": "LLM-001..012, LLM-060..070",
+              "review": "Haiku 5.5 + OpenCode v2.4.5 contract test",
+              "check": "go test ./internal/guest/config/...",
+              "desc": "Resolve presets, tiers, custom assistants, reviewer-family warning (LLM-012), and render verified opencode.json with protected permissions."
+            },
+            {
+              "id": "w2-a2",
+              "title": "Pipeline state machine (full/quick/plan/build/review) + plan/verdict parsers",
+              "group": "R2",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "sonnet",
+                  0.461,
+                  0.046,
+                  0.65
+                ],
+                [
+                  "haiku",
+                  1.267,
+                  0.159,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.634,
+                  0.051,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.461,
+                  0.068,
+                  0.6
+                ]
+              ],
+              "reqs": "LLM-020..031, LLM-T2..T5",
+              "review": "GPT-6.1 Terra review + fake OpenCode full/failing suite",
+              "check": "go test -race ./internal/guest/pipeline/...",
+              "desc": "Commit .p1x/plans/<id>.md first; commit every step; 2 builder retries with verbatim issues + 1 debugger run -> needs_human; task_usd abort."
+            },
+            {
+              "id": "w2-a3",
+              "title": "Tests-only / docs-only enforcement + p1x models & p1x task CLI",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.319,
+                  0.034,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.142,
+                  0.014,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.142,
+                  0.01,
+                  0.0
+                ],
+                [
+                  "qwen4",
+                  0.142,
+                  0.02,
+                  0.6
+                ]
+              ],
+              "reqs": "LLM-013, LLM-070, spec 14 \u00a710",
+              "review": "Dual R1 review (committed + uncommitted path escape checks)",
+              "check": "go test ./internal/guest/pipeline -run PathGuard && go test ./internal/cli -run 'Models|Task'",
+              "desc": "Reject & revert tester/documenter edits outside configured globs; wire models show/set/preset/test/stats and task run/list/show/abort."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wave3",
+      "label": "Wave 3 \u2014 Assembly, Templates & Distribution (3 Parallel Tracks)",
+      "window": "Day 2.5 \u2013 3.2",
+      "parallelism": "3 parallel",
+      "themes": [
+        {
+          "id": "ws-9-templates",
+          "branch": "ws/9-templates",
+          "title": "9 \u00b7 VM Language/LSP/Tool Templates & Builder Pipeline",
+          "risk": "R3",
+          "effort": "10\u201316 h",
+          "milestone": "M2",
+          "depends_on": [
+            "ws-6-vm",
+            "ws-8-assistants"
+          ],
+          "critical": false,
+          "summary": "Data-driven manifests (base, go, node-typescript, python), isolated tool-bundle image builds, digest cache, and allowlisted OpenCode LSP merge.",
+          "tasks": [
+            {
+              "id": "w3-t1",
+              "title": "Template manifests (base/go/node-ts/python) & allowlisted LSP config merger",
+              "group": "R4",
+              "primary": "ds_flash",
+              "calls": [
+                [
+                  "luna",
+                  0.124,
+                  0.016,
+                  0.6
+                ],
+                [
+                  "ds_flash",
+                  0.496,
+                  0.065,
+                  0.65
+                ],
+                [
+                  "haiku",
+                  0.248,
+                  0.024,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.207,
+                  0.032,
+                  0.6
+                ]
+              ],
+              "reqs": "New template req \u00b7 VM-030 \u00b7 LLM-060",
+              "review": "Haiku 5.5 + OpenCode JSON contract test for all 4 templates",
+              "check": "go test ./internal/vm/templates/...",
+              "desc": "Define runtime, LSP, linter, formatter, test tools per manifest; guarantee templates cannot override proxy URLs, keys, or assistant permissions."
+            },
+            {
+              "id": "w3-t2",
+              "title": "Isolated tool-bundle builder recipe (/opt/p1x-tools) & digest cache",
+              "group": "R3",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "terra",
+                  0.5,
+                  0.047,
+                  0.65
+                ],
+                [
+                  "haiku",
+                  1.4,
+                  0.17,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.7,
+                  0.047,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.4,
+                  0.057,
+                  0.6
+                ]
+              ],
+              "reqs": "VM-010..011, PKG-011",
+              "review": "DeepSeek Pro review (no secrets/keys in builder or output image)",
+              "check": "shellcheck assets/images/** && go test ./internal/vm -run Cache",
+              "desc": "Build small read-only ext4 tool bundles in disposable builder VM, verify SHA-256 digests, expose GET /v1/templates and --template role=name."
+            }
+          ]
+        },
+        {
+          "id": "ws-10-projects",
+          "branch": "ws/10-projects-connect",
+          "title": "10 \u00b7 Project Orchestration, Activity Cache, Idle Stop & Connect TUI",
+          "risk": "R2",
+          "effort": "16\u201324 h",
+          "milestone": "M2 + M3",
+          "depends_on": [
+            "ws-5-install",
+            "ws-6-vm",
+            "ws-7-git",
+            "ws-8-assistants"
+          ],
+          "critical": true,
+          "summary": "Transactional create/delete project with parallel VMs, activity cache, idle stop, start-on-connect, interactive connect list, and logs pull.",
+          "tasks": [
+            {
+              "id": "w3-p1",
+              "title": "Transactional project create/add-role/delete + parallel VM & failure rollback",
+              "group": "R2",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "sonnet",
+                  0.403,
+                  0.04,
+                  0.65
+                ],
+                [
+                  "haiku",
+                  1.152,
+                  0.142,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.519,
+                  0.046,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.403,
+                  0.057,
+                  0.6
+                ]
+              ],
+              "reqs": "PRJ-001..022, DMN-020..022",
+              "review": "GPT-6.1 Terra review + failure-compensation matrix",
+              "check": "go test -race ./internal/daemon/projects/...",
+              "desc": "Reserve subnet/IPs/UID/RAM atomically; launch role VMs in parallel with templates & deploy keys; clean up on failure unless --keep-on-error."
+            },
+            {
+              "id": "w3-p2",
+              "title": "Activity cache (LAST USED/LAST TASK), idle stop & p1x logs pull",
+              "group": "R2",
+              "primary": "haiku",
+              "calls": [
+                [
+                  "haiku",
+                  0.864,
+                  0.108,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.403,
+                  0.034,
+                  0.65
+                ],
+                [
+                  "qwen4",
+                  0.346,
+                  0.051,
+                  0.6
+                ]
+              ],
+              "reqs": "CON-001..004, CON-040..041, DMN-030..041, VM-052",
+              "review": "GPT-6.1 Terra review + fake-clock idle tests",
+              "check": "go test -race ./internal/daemon/activity/...",
+              "desc": "Collect terminal/model/MCP/task state with 5s timeout; stop idle VMs without active tasks; wake on any connection; authenticated log archive pull."
+            },
+            {
+              "id": "w3-p3",
+              "title": "Interactive p1x connect TUI + pinned mosh/tmux/OpenCode launcher",
+              "group": "R5",
+              "primary": "oss_cer",
+              "calls": [
+                [
+                  "oss_cer",
+                  0.774,
+                  0.15,
+                  0.0
+                ],
+                [
+                  "haiku",
+                  0.387,
+                  0.041,
+                  0.65
+                ],
+                [
+                  "ds_flash",
+                  0.323,
+                  0.054,
+                  0.65
+                ]
+              ],
+              "reqs": "CON-001..012, CON-T1..T6",
+              "review": "Haiku 5.5 review",
+              "check": "go test ./internal/cli -run Connect",
+              "desc": "Fuzzy filter list (<1s), host row last in warning colour, keys Enter/m/s/d/l/x/r/?/q, pinned VM host key, 10s UDP->SSH fallback."
+            }
+          ]
+        },
+        {
+          "id": "ws-11-dist",
+          "branch": "ws/11-dist-upgrade",
+          "title": "11 \u00b7 Packaging (GoReleaser/npm/Homebrew) & Signed Upgrades",
+          "risk": "R1",
+          "effort": "12\u201318 h",
+          "milestone": "M4",
+          "depends_on": [
+            "ws-5-install"
+          ],
+          "critical": false,
+          "summary": "Reproducible CGO_ENABLED=0 builds, npm optionalDependencies launcher (no postinstall), Homebrew formula, and cosign-verified upgrades.",
+          "tasks": [
+            {
+              "id": "w3-u1",
+              "title": "GoReleaser reproducible builds, npm platform launcher & Homebrew formula",
+              "group": "R5",
+              "primary": "oss_cer",
+              "calls": [
+                [
+                  "qwen4",
+                  0.258,
+                  0.034,
+                  0.6
+                ],
+                [
+                  "oss_cer",
+                  0.645,
+                  0.123,
+                  0.0
+                ],
+                [
+                  "haiku",
+                  0.323,
+                  0.034,
+                  0.65
+                ],
+                [
+                  "ds_flash",
+                  0.258,
+                  0.048,
+                  0.65
+                ]
+              ],
+              "reqs": "PKG-001, PKG-011, PKG-020..021",
+              "review": "Haiku 5.5 + launcher fixture test",
+              "check": "goreleaser check && node --check npm/p1x/bin/p1x.js",
+              "desc": "Byte-identical tarballs, -trimpath, fixed tag timestamp, zero postinstall downloads; local validation only (publish nothing)."
+            },
+            {
+              "id": "w3-u2",
+              "title": "Cosign-verified p1x upgrade & transactional p1x upgrade --remote",
+              "group": "R1",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  0.39,
+                  0.041,
+                  0.65
+                ],
+                [
+                  "terra",
+                  0.177,
+                  0.017,
+                  0.65
+                ],
+                [
+                  "ds_pro",
+                  0.142,
+                  0.01,
+                  0.0
+                ],
+                [
+                  "luna",
+                  0.106,
+                  0.017,
+                  0.6
+                ]
+              ],
+              "reqs": "PKG-010, PKG-030..032, ARC-002",
+              "review": "Dual R1 review (bad signature & rollback tests)",
+              "check": "go test -race ./internal/cli -run Upgrade",
+              "desc": "Verify Sigstore signature on checksums.txt before replace; remote upgrade delivers matching Linux binary, health-checks p1xd, rolls back on fail."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wave4",
+      "label": "Wave 4 \u2014 Cross-Spec Audit, Escalation Reserve & Final Acceptance",
+      "window": "Day 3.2 \u2013 4.0",
+      "parallelism": "Converged",
+      "themes": [
+        {
+          "id": "ws-audit",
+          "branch": "main (Final Audit)",
+          "title": "Final Cross-Spec Audit, Debugging Reserve & Release Gate",
+          "risk": "R6",
+          "effort": "12\u201318 h",
+          "milestone": "M4",
+          "depends_on": [
+            "ws-9-templates",
+            "ws-10-projects",
+            "ws-11-dist"
+          ],
+          "critical": true,
+          "summary": "Skeptical cross-spec audit of all 162 IDs, secret/dependency scans, allocated debugging budget, and complete human-acceptance bundle.",
+          "tasks": [
+            {
+              "id": "w4-1",
+              "title": "Full-repo cross-spec audit (162 IDs) + security & dependency scan",
+              "group": "R6",
+              "primary": "kimi_or",
+              "calls": [
+                [
+                  "kimi_or",
+                  1.4,
+                  0.08,
+                  0.6
+                ],
+                [
+                  "gem_hy",
+                  0.8,
+                  0.06,
+                  0.6
+                ]
+              ],
+              "reqs": "All 162 IDs, spec 12 \u00a73 security checklist",
+              "review": "Gemini Hydrogen independent challenge of Kimi Pro findings",
+              "check": "make build lint test && gitleaks detect && govulncheck ./...",
+              "desc": "Verify every requirement maps to code + named test or status=human procedure; check fixed constants, OpenAPI conformance, and zero secrets."
+            },
+            {
+              "id": "w4-2",
+              "title": "Allocated R7 debugging & escalation reserve across Waves 1\u20134",
+              "group": "R7",
+              "primary": "sonnet",
+              "calls": [
+                [
+                  "sonnet",
+                  1.95,
+                  0.23,
+                  0.65
+                ],
+                [
+                  "opus",
+                  0.45,
+                  0.05,
+                  0.6
+                ],
+                [
+                  "terra",
+                  0.6,
+                  0.07,
+                  0.65
+                ]
+              ],
+              "reqs": "master-prompt.md \u00a72.3 & \u00a75 step 5",
+              "review": "Step's normal reviewer",
+              "check": "All failing checks resolved & regression tests added",
+              "desc": "Explicitly budgeted reserve for 2\u00d7 rejected steps, tricky concurrency races, or Opus 5.5 security escalations."
+            },
+            {
+              "id": "w4-3",
+              "title": "Final docs, CHANGELOG, acceptance runbooks & progress summary",
+              "group": "R8",
+              "primary": "ds_flash",
+              "calls": [
+                [
+                  "ds_flash",
+                  0.833,
+                  0.147,
+                  0.6
+                ],
+                [
+                  "qwen4",
+                  0.357,
+                  0.049,
+                  0.6
+                ],
+                [
+                  "ds_flash",
+                  0.893,
+                  0.084,
+                  0.65
+                ]
+              ],
+              "reqs": "master-prompt.md \u00a78 resumable state",
+              "review": "Qwen4 user-doc check",
+              "check": "docs/acceptance/ covers all 20 steps; .harness/requirements.csv complete",
+              "desc": "Finalize README, CHANGELOG, docs/acceptance/01..20.md, and honest boundary between locally verified and human-required items."
+            },
+            {
+              "id": "w4-gate",
+              "title": "Final Human Gate \u00b7 KVM, Hostile L2, Live Providers, macOS/Linux & Release",
+              "group": "R1",
+              "primary": "human",
+              "is_human": true,
+              "calls": [],
+              "reqs": "Acceptance steps 1\u201320 + security checklist",
+              "review": "Human release decision",
+              "check": "Real hardware/provider evidence; nothing published automatically",
+              "desc": "Run real KVM isolation/escape tests, OpenRouter/Cerebras live test, GitHub/GitLab live test, fresh macOS/Linux install, and sign/publish manually."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "computed_totals": {
+    "tasks": 44,
+    "uncached_in_m": 27.51,
+    "cached_in_m": 33.49,
+    "total_in_m": 61.0,
+    "output_m": 7.0,
+    "midpoint_cost_usd": 37.38,
+    "range_low_usd": 26.17,
+    "range_high_usd": 52.34
+  }
+}
